@@ -1,0 +1,159 @@
+.popup,
+dialog {
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow:
+    0 8px 30px #18281c10,
+    0 2px 8px #18281c08;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px;
+}
+.popup {
+  position: absolute;
+  z-index: 10;
+  small {
+    color: var(--soft);
+    margin-left: auto;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+}
+.menu {
+  top: calc(100% + 10px);
+  right: 0;
+  width: 202px;
+  button {
+    width: 100%;
+    height: 37px;
+    justify-content: flex-start;
+    gap: 10px;
+    padding-inline: 12px;
+  }
+  svg {
+    width: 16px;
+  }
+  hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 5px 6px;
+  }
+  &.upwards {
+    top: auto;
+    bottom: calc(100% + 10px);
+    width: 164px;
+    svg {
+      margin-left: auto;
+      color: var(--accent);
+    }
+  }
+  &.context {
+    position: fixed;
+    right: auto;
+    width: 182px;
+  }
+  .level-number {
+    color: var(--soft);
+    font-size: 12px;
+    width: 21px;
+    text-align: left;
+  }
+}
+.find,
+.format,
+.buttons,
+.toast,
+.drop-overlay {
+  display: flex;
+  align-items: center;
+}
+.find {
+  top: calc(100% + 8px);
+  right: 3vw;
+  padding-left: 13px;
+  color: var(--muted);
+  max-width: 94vw;
+  input {
+    outline: none;
+    font-size: 15px;
+    padding: 0 9px;
+    width: 200px;
+    min-width: 0;
+  }
+  small {
+    margin-right: 7px;
+  }
+}
+.format {
+  transform: translateX(-50%);
+  padding: 4px;
+  button {
+    height: 31px;
+    min-width: 31px;
+  }
+  svg {
+    width: 16px;
+  }
+}
+dialog {
+  padding: 0;
+  width: min(410px, 92vw);
+  border-radius: 16px;
+  &::backdrop {
+    background: #11251a42;
+  }
+  .modal {
+    padding: 26px;
+  }
+  h2 {
+    font-size: 20px;
+    margin-bottom: 18px;
+  }
+  p {
+    font-size: 14px;
+    color: var(--muted);
+    line-height: 1.75;
+  }
+  .buttons {
+    margin-top: 24px;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .keys > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-block: 9px;
+    font-size: 14px;
+  }
+}
+.toast {
+  position: fixed;
+  bottom: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  padding: 8px 16px;
+  gap: 10px;
+  font-size: 14px;
+  z-index: 12;
+  width: max-content;
+  max-width: 94vw;
+  button {
+    color: var(--bg);
+    height: 27px;
+    text-decoration: underline;
+  }
+}
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--wash);
+  color: var(--accent);
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0.95;
+  z-index: 15;
+}

@@ -1,0 +1,52 @@
+# Dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+build/
+out/
+
+# Vite, TypeScript and tool caches
+.vite/
+.vite-temp/
+.cache/
+.sass-cache/
+.eslintcache
+.stylelintcache
+*.tsbuildinfo
+
+# Test output
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+blob-report/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+!.env.template
+*.local
+
+# Logs and temporary files
+logs/
+*.log
+*.log.*
+*.pid
+*.pid.lock
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Editors and operating systems
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.example.json
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini

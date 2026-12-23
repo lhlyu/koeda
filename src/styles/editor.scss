@@ -1,0 +1,314 @@
+.ProseMirror {
+  --indent: 30px;
+  --line: 36px;
+  outline: none;
+  color: var(--ink);
+  caret-color: var(--accent);
+  font-size: 17px;
+  line-height: var(--line);
+  scroll-margin-block: 110px;
+  ::selection {
+    background: #81bd994d;
+  }
+  h1,
+  .zoom > .children > .label {
+    font-size: 24px;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    line-height: 1.4;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+  h1:has(> br:only-child)::before,
+  .note:has(> br:only-child)::before,
+  .blank & > .branch > .children > .label:has(> br:only-child)::before {
+    content: '无标题';
+    float: left;
+    height: 0;
+    color: var(--ghost);
+    pointer-events: none;
+  }
+  .blank & > .branch > .children > .label:has(> br:only-child)::before {
+    content: '开始记录你的想法…';
+    color: var(--soft);
+  }
+  .note:has(> br:only-child)::before {
+    content: '添加描述…';
+  }
+  .note {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.7;
+    padding-bottom: 6px;
+  }
+  .label,
+  .note {
+    scroll-margin-block: 100px;
+  }
+  a,
+  .accent {
+    color: var(--accent);
+  }
+  a {
+    text-decoration: underline;
+    cursor: pointer;
+    text-underline-offset: 3px;
+  }
+  mark,
+  .match {
+    background: #f6d55866;
+    color: inherit;
+    border-radius: 3px;
+  }
+}
+.branch {
+  position: relative;
+  padding-left: 25px;
+  .branch {
+    margin-left: calc(var(--indent) - 25px);
+  }
+  &:has(> .children > .branch)::before {
+    content: '';
+    position: absolute;
+    width: 1px;
+    background: var(--border);
+    left: 8px;
+    top: calc(var(--line) - 4px);
+    bottom: 6px;
+  }
+  &.folded:not(.zoom, .ancestor) > .children > .branch {
+    display: none;
+  }
+  &.completed > .children > .label {
+    text-decoration: line-through;
+    color: var(--soft);
+  }
+  &.todo > .children > :is(.label, .note) {
+    padding-left: 24px;
+  }
+  .controls {
+    display: flex;
+    position: absolute;
+    align-items: center;
+    height: var(--line);
+    left: -22px;
+    z-index: 1;
+    right: -34px;
+    pointer-events: none;
+    user-select: none;
+    button {
+      padding: 0;
+      min-width: 0;
+      width: 20px;
+      height: 28px;
+      pointer-events: auto;
+      background: none;
+      color: var(--soft);
+    }
+  }
+  .arrow[hidden] {
+    display: flex !important;
+    visibility: hidden;
+  }
+  .dot {
+    touch-action: none;
+    cursor: grab;
+    &::after {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--soft);
+    }
+    &:active {
+      cursor: grabbing;
+    }
+  }
+  &.folded > .controls .dot::after,
+  .dot:hover::after {
+    background: var(--accent);
+    box-shadow: 0 0 0 5px var(--wash);
+  }
+  .task {
+    margin-left: 5px;
+    &::before {
+      content: '';
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid var(--soft);
+      border-radius: 4px;
+    }
+    &[aria-pressed='true']::before {
+      background: var(--accent);
+      border-color: transparent;
+    }
+    &[aria-pressed='true']::after {
+      content: '';
+      position: absolute;
+      width: 7px;
+      height: 4px;
+      border: solid var(--bg);
+      border-width: 0 0 2px 2px;
+      transform: translateY(-1px) rotate(-45deg);
+    }
+  }
+}
+.blank .dot::after {
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+}
+.focused {
+  .ProseMirror,
+  .ancestor > .children {
+    > :not(.ancestor, .zoom) {
+      display: none;
+    }
+  }
+  .branch.ancestor,
+  .branch.zoom {
+    padding: 0;
+    margin: 0;
+    &::before,
+    > .controls {
+      display: none;
+    }
+  }
+  .zoom > .children {
+    > .branch {
+      margin-left: 0;
+    }
+    > .label,
+    > .note {
+      padding-left: 0;
+    }
+  }
+}
+.drop-line {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  background: var(--accent);
+  height: 2px;
+}
+@media (pointer: coarse) {
+  .branch .arrow {
+    opacity: 1;
+  }
+}
+@media (max-width: 720px) {
+  .ProseMirror {
+    --indent: 20px;
+    font-size: 16px;
+    h1,
+    .zoom > .children > .label {
+      font-size: 21px;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+  }
+}
+
+// Keep the caret's branch visible without changing text width on focus.
+.ProseMirror {
+  isolation: isolate;
+  .branch:not(.zoom) > .children > :is(.label, .note) {
+    position: relative;
+    &::after {
+      pointer-events: none;
+    }
+  }
+  .branch.folded:not(.zoom) > .children > .label::after {
+    content: var(--hidden-count);
+    display: inline-block;
+    vertical-align: 2px;
+    margin-inline-start: 10px;
+    padding: 0 6px;
+    min-width: 18px;
+    text-align: center;
+    color: var(--accent);
+    background: var(--wash);
+    font: 500 11px/18px system-ui;
+    border-radius: 6px;
+    user-select: none;
+  }
+  .branch.folded:not(.zoom)::before {
+    display: none;
+  }
+  .branch .controls {
+    .arrow {
+      opacity: 0.62;
+      &::before {
+        content: '';
+        border: solid currentColor;
+        border-width: 0 1.5px 1.5px 0;
+        width: 6px;
+        height: 6px;
+        transform: rotate(45deg);
+        margin: -3px 0 0;
+        transition: transform 0.15s;
+      }
+      &[aria-expanded='false']::before {
+        transform: rotate(-45deg);
+        margin: 0 0 0 -3px;
+      }
+    }
+    .arrow:hover,
+    .dot:hover,
+    .row-action:hover {
+      opacity: 1;
+      color: var(--accent);
+      background: var(--wash);
+    }
+    .row-action {
+      margin-left: auto;
+      width: 28px;
+      color: var(--soft);
+    }
+  }
+  .branch.folded > .controls .arrow,
+  .branch.current > .controls .arrow {
+    opacity: 1;
+    color: var(--accent);
+  }
+  .branch.current > .controls .dot::after {
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--wash);
+  }
+  .branch.current:not(.zoom) > .children > .editing:not(:has(> br:only-child))::before {
+    content: '';
+    position: absolute;
+    pointer-events: none;
+    z-index: -1;
+    inset: 1px -6px 1px -30px;
+    background: color-mix(in srgb, var(--wash) 54%, transparent);
+    border-radius: 7px;
+  }
+  .branch:has(.current)::before {
+    background: color-mix(in srgb, var(--accent) 25%, var(--border));
+  }
+  .branch.moving {
+    opacity: 0.45;
+  }
+  .match.current-match {
+    background: #ffb45185;
+    box-shadow: 0 0 0 1px #eea442;
+  }
+}
+
+.drop-line::before {
+  content: '';
+  display: block;
+  width: 6px;
+  height: 6px;
+  background: var(--bg);
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  transform: translate(-50%, -40%);
+}
+@media (max-width: 720px) {
+  .ProseMirror .branch .controls {
+    right: -30px;
+  }
+}
