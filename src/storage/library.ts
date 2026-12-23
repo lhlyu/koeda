@@ -1,7 +1,10 @@
-import { articleId, uid } from '../id'
+import { documentId, uid } from '../id'
 import { metrics } from '../editor/metrics'
 import { decodeSnapshot, type StoredSnapshot, type Snapshot, type Position } from './snapshot'
 
+// These on-disk names identify the existing IndexedDB library. Keep them stable.
+export const documentDatabaseName = 'koeda-articles'
+export const documentStoreName = 'articles'
 export const historyLimit = 100
 export class Conflict extends Error {}
 type Revision = string | 0
@@ -28,7 +31,7 @@ export interface Change {
   data: StoredSnapshot | null
 }
 
-export interface OpenArticle {
+export interface OpenDocument {
   id: string
   epoch: string
   revision: Revision
@@ -67,7 +70,7 @@ export function checkpoint(change: Change) {
   }
 }
 
-export function savePosition({ id, revision }: OpenArticle, position: Position) {
+export function savePosition({ id, revision }: OpenDocument, position: Position) {
   if (!revision) return
   try {
     localStorage.setItem(positionPrefix + id, JSON.stringify({ revision, ...position }))
@@ -110,11 +113,11 @@ function request<T>(req: IDBRequest<T>) {
 
 function database() {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open('koeda-articles', 1)
+    const req = indexedDB.open(documentDatabaseName, 1)
     req.onupgradeneeded = () => {
       const db = req.result
       db.createObjectStore('meta').put({ current: null, epoch: uid(), order: [] }, 'library')
-      db.createObjectStore('articles', { keyPath: 'id' })
+      db.createObjectStore(documentStoreName, { keyPath: 'id' })
       db.createObjectStore('catalog', { keyPath: 'id' })
     }
     req.onerror = () => reject(req.error)
@@ -128,12 +131,12 @@ function database() {
 
 interface Stores {
   meta: IDBObjectStore
-  articles: IDBObjectStore
+  documents: IDBObjectStore
   catalog: IDBObjectStore
 }
 
 function erase(stores: Stores, state: LibraryState, id: string) {
-  stores.articles.delete(id)
+  stores.documents.delete(id)
   stores.catalog.delete(id)
   state.order = state.order.filter((key) => key !== id)
   if (state.current === id) state.current = null
@@ -153,7 +156,7 @@ function put(
   const body = doc.textBetween(doc.firstChild!.nodeSize, doc.content.size, '\n').trim()
   const title = doc.firstChild!.textContent.trim()
   const entry: Entry = { id, revision, updatedAt: Date.now(), title, body }
-  stores.articles.put({ id, data })
+  stores.documents.put({ id, data })
   stores.catalog.put(entry)
   state.current = id
   state.order = [id, ...state.order.filter((key) => key !== id)]
@@ -167,10 +170,10 @@ export async function openLibrary() {
   // Serialize library changes in a single IndexedDB transaction. The ordered
   // list is bounded to 100 IDs; opening a document never changes edit order.
   async function transact<T>(fn: (stores: Stores, state: LibraryState) => Promise<T>) {
-    const tx = db.transaction(['meta', 'articles', 'catalog'], 'readwrite')
+    const tx = db.transaction(['meta', documentStoreName, 'catalog'], 'readwrite')
     const stores = {
       meta: tx.objectStore('meta'),
-      articles: tx.objectStore('articles'),
+      documents: tx.objectStore(documentStoreName),
       catalog: tx.objectStore('catalog'),
     }
     const done = new Promise<void>((resolve, reject) => {
@@ -238,18 +241,18 @@ export async function openLibrary() {
     if (change && key === journalPrefix + change.id) await commit(change, undefined, true)
   }
 
-  // undefined resumes the last article. null starts a new, unsaved page.
-  async function open(id?: string | null): Promise<OpenArticle> {
+  // undefined resumes the last document. null starts a new, unsaved page.
+  async function open(id?: string | null): Promise<OpenDocument> {
     return transact(async (stores, state) => {
       const key = id === undefined ? state.current : id
       if (!key) {
         state.current = null
-        return { id: articleId(), revision: 0, epoch: state.epoch }
+        return { id: documentId(), revision: 0, epoch: state.epoch }
       }
-      const article = await request(stores.articles.get(key))
-      if (!article) throw new Error('文章已被删除')
+      const record = await request(stores.documents.get(key))
+      if (!record) throw new Error('文档已被删除')
       const { revision } = await request(stores.catalog.get(key))
-      const data = restore(article.data, revision, positionPrefix + key)
+      const data = restore(record.data, revision, positionPrefix + key)
       state.current = key
       return { id: key, revision, epoch: state.epoch, data }
     })
@@ -274,7 +277,7 @@ export async function openLibrary() {
   }
   async function clear() {
     await transact(async (stores, state) => {
-      stores.articles.clear()
+      stores.documents.clear()
       stores.catalog.clear()
       state.current = null
       state.order = []

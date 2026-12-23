@@ -41,7 +41,7 @@ import { Format, Help, mod, Modal } from './components/Tools'
 import { NodeIcons, NodeStyleOptions, useNodeStyle } from './components/NodeStyle'
 import { ThemeToggle } from './components/ThemeToggle'
 import type { Entry } from './storage/library'
-import { ArticleHistory } from './components/ArticleHistory'
+import { DocumentHistory } from './components/DocumentHistory'
 import { Sprig } from './components/Sprig'
 
 type Panel = 'levels' | 'clear' | 'help' | 'import' | 'node' | 'history' | null
@@ -64,7 +64,7 @@ export default function App() {
   const instance = useRef<Editor | null>(null)
   const [info, setInfo] = useState<ReturnType<Editor['info']>>()
   const session = useRef<DraftSession | undefined>(undefined)
-  const [articles, setArticles] = useState<Entry[]>([])
+  const [documents, setDocuments] = useState<Entry[]>([])
   const [switching, setSwitching] = useState(false)
   const [status, setStatus] = useState<SaveStatus>('empty')
   const [panel, setPanel] = useState<Panel>(null)
@@ -202,7 +202,7 @@ export default function App() {
     // Release the native dialog's focus trap before focusing the editor.
     shell.current?.querySelector<HTMLDialogElement>('dialog[open]')?.close()
     setPanel(null)
-    setArticles([])
+    setDocuments([])
     setIncoming(undefined)
     editor?.view.focus()
   }
@@ -248,13 +248,13 @@ export default function App() {
   function exportFile() {
     if (editor) download(editor.view.state.doc)
   }
-  async function changeArticle(action: 'new' | 'history' | 'import') {
+  async function changeDocument(action: 'new' | 'history' | 'import') {
     const db = session.current
     if (!db || !editor || switching) return
     setSwitching(true)
     try {
       if (action === 'history') {
-        setArticles(await db.list(editor.position()))
+        setDocuments(await db.list(editor.position()))
         setPanel('history')
       } else {
         await db.select(null, editor.position())
@@ -263,14 +263,14 @@ export default function App() {
         close()
       }
     } catch {
-      setMessage('无法读取或保存文章，请先导出当前内容。')
+      setMessage('无法读取或保存文档，请先导出当前内容。')
       close()
     } finally {
       setSwitching(false)
     }
   }
 
-  async function openArticle(id: string) {
+  async function openDocument(id: string) {
     const db = session.current
     if (!editor || !db) return
     if (id !== db.id) {
@@ -281,7 +281,7 @@ export default function App() {
     close()
   }
 
-  async function removeArticle(entry: Entry | 'all') {
+  async function removeDocument(entry: Entry | 'all') {
     const db = session.current
     if (!editor || !db) return
     const reset = await db.remove(entry)
@@ -289,10 +289,10 @@ export default function App() {
     if (reset) {
       editor.replace(undefined, false)
     }
-    setArticles(await db.list())
+    setDocuments(await db.list())
   }
 
-  function clearArticle() {
+  function clearDocument() {
     if (!editor) return
     setBackup({ data: editor.snapshot(), message: '文档已清空' })
     editor.replace()
@@ -353,20 +353,20 @@ export default function App() {
           <i className="divider" />
           <button
             className="doc-action"
-            title="新建文章"
-            aria-label="新建文章"
+            title="新建文档"
+            aria-label="新建文档"
             disabled={!session.current}
-            onClick={() => void changeArticle('new')}
+            onClick={() => void changeDocument('new')}
           >
             <FilePlus2 size={18} />
             <span>新建</span>
           </button>
           <button
             className="doc-action"
-            title="历史文章"
-            aria-label="历史文章"
+            title="历史文档"
+            aria-label="历史文档"
             disabled={!session.current}
-            onClick={() => void changeArticle('history')}
+            onClick={() => void changeDocument('history')}
           >
             <History size={18} />
             <span>历史</span>
@@ -555,12 +555,12 @@ export default function App() {
         </div>
       </footer>
       {panel === 'history' && session.current && (
-        <ArticleHistory
-          entries={articles}
+        <DocumentHistory
+          entries={documents}
           current={session.current.id}
           close={close}
-          open={openArticle}
-          remove={removeArticle}
+          open={openDocument}
+          remove={removeDocument}
         />
       )}
       {panel === 'help' && <Help close={close} />}
@@ -600,11 +600,11 @@ export default function App() {
         </div>
       )}
       {(panel === 'clear' || panel === 'import') && (
-        <Modal title={incoming ? '导入 Markdown？' : '清空当前文章？'} close={close}>
+        <Modal title={incoming ? '导入 Markdown？' : '清空当前文档？'} close={close}>
           {incoming ? (
-            <p>导入后将新建一篇文章，当前正文会保留在历史中。</p>
+            <p>导入后将新建一份文档，当前正文会保留在历史中。</p>
           ) : (
-            <p>将清空当前文章的 {info?.count} 个节点，并从历史中移除这篇文章。其他文章不受影响。</p>
+            <p>将清空当前文档的 {info?.count} 个节点，并将其从历史中移除。其他文档不受影响。</p>
           )}
           <div className="buttons">
             <button autoFocus onClick={close}>
@@ -614,7 +614,7 @@ export default function App() {
             <button
               className={incoming ? 'primary' : 'destructive'}
               disabled={switching}
-              onClick={incoming ? () => void changeArticle('import') : clearArticle}
+              onClick={incoming ? () => void changeDocument('import') : clearDocument}
             >
               {incoming ? '确认导入' : '确认清空'}
             </button>

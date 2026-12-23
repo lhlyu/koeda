@@ -7,7 +7,7 @@ export function uid(): string {
 }
 
 // RFC 9562 UUIDv7: 48-bit Unix time in milliseconds and 74 random bits.
-export function articleId(now = Date.now()) {
+export function documentId(now = Date.now()) {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   for (let i = 5; i >= 0; i--) {
     bytes[i] = now % 256

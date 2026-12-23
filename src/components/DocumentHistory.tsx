@@ -23,7 +23,7 @@ const dateFormat = new Intl.DateTimeFormat('zh-CN', {
   hour12: false,
 })
 
-export function ArticleHistory({ entries, current, close, open, remove }: Props) {
+export function DocumentHistory({ entries, current, close, open, remove }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [confirm, setConfirm] = useState<Entry | 'all' | null>(null)
@@ -74,7 +74,7 @@ export function ArticleHistory({ entries, current, close, open, remove }: Props)
       await action()
       setConfirm(null)
     } catch {
-      setError('本地记录已变化或无法读取，请重新打开历史文章。')
+      setError('本地记录已变化或无法读取，请重新打开历史文档。')
     } finally {
       setBusy(false)
     }
@@ -94,10 +94,10 @@ export function ArticleHistory({ entries, current, close, open, remove }: Props)
     >
       {confirm ? (
         <div className="modal">
-          <h2 id="history-title">{confirm === 'all' ? '清空全部历史文章？' : '删除这篇文章？'}</h2>
+          <h2 id="history-title">{confirm === 'all' ? '清空全部历史文档？' : '删除这份文档？'}</h2>
           <p>
             {confirm === 'all'
-              ? '将从本机删除全部 ' + entries.length + ' 篇历史文章。'
+              ? '将从本机删除全部 ' + entries.length + ' 份历史文档。'
               : '将从本机删除「' + name(confirm) + '」。'}
             此操作无法撤销。
           </p>
@@ -114,11 +114,11 @@ export function ArticleHistory({ entries, current, close, open, remove }: Props)
       ) : (
         <div className="library">
           <div className="library-heading">
-            <h2 id="history-title">历史文章</h2>
+            <h2 id="history-title">历史文档</h2>
             <span>
               {entries.length} / {historyLimit}
             </span>
-            <button title="关闭" aria-label="关闭历史文章" onClick={cancel}>
+            <button title="关闭" aria-label="关闭历史文档" onClick={cancel}>
               <X size={18} />
             </button>
           </div>
@@ -127,7 +127,7 @@ export function ArticleHistory({ entries, current, close, open, remove }: Props)
             <input
               type="search"
               placeholder="搜索标题或正文"
-              aria-label="搜索历史文章"
+              aria-label="搜索历史文档"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               disabled={!entries.length}
@@ -138,7 +138,7 @@ export function ArticleHistory({ entries, current, close, open, remove }: Props)
             {!results.length && (
               <div className="library-empty">
                 <History size={28} />
-                <strong>{entries.length ? '没有匹配的文章' : '暂无历史文章'}</strong>
+                <strong>{entries.length ? '没有匹配的文档' : '暂无历史文档'}</strong>
                 <span>{entries.length ? '试试其他关键词' : '写下正文后会自动保存在本机'}</span>
               </div>
             )}
@@ -179,8 +179,8 @@ export function ArticleHistory({ entries, current, close, open, remove }: Props)
           <div className="library-bottom">
             <span>
               {entries.length === historyLimit
-                ? '已满，新增将移除最久未编辑的一篇'
-                : '保留最近编辑的 ' + historyLimit + ' 篇'}
+                ? '已满，保存新文档将移除最久未编辑的一份'
+                : '保留最近编辑的 ' + historyLimit + ' 份文档'}
             </span>
             <button disabled={!entries.length || busy} onClick={() => setConfirm('all')}>
               <Trash2 size={15} />
