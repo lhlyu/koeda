@@ -12,12 +12,6 @@ dialog {
 .popup {
   position: absolute;
   z-index: 10;
-  small {
-    color: var(--soft);
-    margin-left: auto;
-    white-space: nowrap;
-    font-size: 12px;
-  }
 }
 .menu {
   top: calc(100% + 10px);
@@ -45,6 +39,30 @@ dialog {
     max-height: calc(var(--view-height, 100dvh) - 86px);
     overflow-y: auto;
     overscroll-behavior: contain;
+    .switch-track {
+      width: 30px;
+      height: 18px;
+      margin-left: auto;
+      border-radius: 10px;
+      padding: 3px;
+      background: var(--ghost);
+      transition: background-color 120ms;
+      &::after {
+        content: '';
+        display: block;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--bg);
+        transition: transform 120ms;
+      }
+    }
+    [aria-checked='true'] .switch-track {
+      background: var(--accent);
+      &::after {
+        transform: translateX(12px);
+      }
+    }
     .option-heading {
       padding: 6px 12px 4px;
       font-size: 12px;
@@ -73,30 +91,12 @@ dialog {
     text-align: left;
   }
 }
-.find,
 .format,
 .buttons,
 .toast,
 .drop-overlay {
   display: flex;
   align-items: center;
-}
-.find {
-  top: calc(100% + 8px);
-  right: 3vw;
-  padding-left: 13px;
-  color: var(--muted);
-  max-width: 94vw;
-  input {
-    outline: none;
-    font-size: 16px;
-    padding: 0 9px;
-    width: 200px;
-    min-width: 0;
-  }
-  small {
-    margin-right: 7px;
-  }
 }
 .format {
   transform: translateX(-50%);

@@ -19,7 +19,6 @@
   --comment: #6272a4;
   --pink: #ff79c6;
   --cyan: #8be9fd;
-  --orange: #ffb86c;
 
   .wordmark img {
     filter: brightness(0) saturate(100%) invert(72%) sepia(64%) saturate(3032%) hue-rotate(213deg)
@@ -54,15 +53,9 @@
     .accent {
       color: var(--pink);
     }
-    mark,
-    .match {
+    mark {
       color: var(--bg);
       background: var(--highlight);
-    }
-    .match.current-match {
-      color: var(--bg);
-      background: var(--orange);
-      box-shadow: 0 0 0 1px var(--orange);
     }
     .task[aria-pressed='true']::before {
       background: var(--success);

@@ -18,7 +18,7 @@ import {
 } from '../src/editor/commands'
 import { blank, findItem, isBlank, note, rows, stats } from '../src/editor/schema'
 import { importMarkdown, readBackup, serialize } from '../src/editor/files'
-import { findMatches, repair } from '../src/editor/outline'
+import { outlineDecorations, repair } from '../src/editor/outline'
 
 function fixture(text = '') {
   const doc = text ? importMarkdown(text) : blank()
@@ -214,14 +214,6 @@ suite('editing regressions', () => {
     expect(visibleLevel(levels(folded, null, 2).doc, null)).toBe(2)
     expect(visibleLevel(levels(folded, null, 1).doc, null)).toBe(1)
   })
-  test('search matches literal symbols at original character offsets', () => {
-    const e = fixture('İ😀A.+[test]')
-    for (const q of ['a', '.+', '[test]', '😀']) {
-      const matches = findMatches(e.doc, q)
-      expect(matches).toHaveLength(1)
-      expect(e.doc.textBetween(matches[0], matches[0] + q.length).toLowerCase()).toBe(q)
-    }
-  })
   test('empty headings never consume the next line', () => {
     expect(fixture('#  \r\n\r\n- Line 1\r\n- Line 2').md).toBe('- Line 1\n- Line 2')
   })
@@ -249,4 +241,37 @@ test('folding preserves a caret in the visible parent label or description', () 
   expect(fold(e.s, 2).selection.from).toBe(e.s.selection.from)
   e.run(describe)
   expect(fold(e.s, 2).selection.from).toBe(e.s.selection.from)
+})
+
+test('the focus marker follows the caret without marking the parent or the text', () => {
+  const e = fixture('parent\n  child\nother')
+  for (const index of [1, 2, 0]) {
+    e.at(index)
+    const { pos, node } = rows(e.doc, null)[index]
+    const markers = outlineDecorations(e.s, null).find()
+    expect(markers.map(({ from, to }) => [from, to])).toEqual([[pos, pos + node.nodeSize]])
+  }
+  const selection = e.s.apply(cursor(e.s.tr, 4, 6))
+  expect(outlineDecorations(selection, null).find()).toHaveLength(0)
+})
+
+test('body-only selection preserves hidden title across replacement, undo and export', () => {
+  const e = fixture('# 标题\n\n- 正文\n  - 子项')
+  const cleared = e.s.apply(replaceView(e.s, null, [], false))
+  expect(cleared.doc.firstChild?.textContent).toBe('标题')
+  expect(cleared.selection.from).toBe(cleared.doc.firstChild!.nodeSize + 2)
+  const inserted = cleared.apply(
+    replaceView(cleared, null, importMarkdown('- 下一条').children.slice(1), false)
+  )
+  expect(serialize(inserted.doc.children)).toBe('# 标题\n\n- 下一条')
+  undo(cleared, (tr) => expect(cleared.apply(tr).doc.eq(e.doc)).toBeTrue())
+})
+
+test('backspace at the first visible row never enters a hidden heading', () => {
+  const e = fixture('# 标题\n\n- 正文')
+  const start = e.s.selection.from
+  e.run(backspace(null, false))
+  expect(e.s.selection.from).toBe(start)
+  e.type('新')
+  expect(e.md).toBe('# 标题\n\n- 新正文')
 })

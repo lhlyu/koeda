@@ -5,12 +5,7 @@ import { item, hasChildren, path, uid } from './schema'
 import { cursor, move, range } from './commands'
 import { toggleBranch } from './folding'
 
-export function outlineDecorations(
-  state: EditorState,
-  focus: string | null,
-  matches: readonly number[],
-  query: string
-) {
+export function outlineDecorations(state: EditorState, focus: string | null) {
   const chain = path(state.doc, focus)
   const decos: Decoration[] = []
   const { $head, empty } = state.selection
@@ -31,28 +26,7 @@ export function outlineDecorations(
       return false
     })
   }
-  for (const pos of matches) {
-    const selected = state.selection.from === pos && state.selection.to === pos + query.length
-    decos.push(
-      Decoration.inline(pos, pos + query.length, { class: selected ? 'match current-match' : 'match' })
-    )
-  }
   return DecorationSet.create(state.doc, decos)
-}
-
-// Match against the original UTF-16 offsets. Lowercasing the whole string
-// changes the length of letters such as capital dotted I.
-export function findMatches(doc: Node, query: string) {
-  const positions: number[] = []
-  if (!query) return positions
-  const literal = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const pattern = new RegExp(literal, 'giu')
-  doc.descendants((node, pos) => {
-    if (!node.isTextblock) return
-    for (const match of node.textContent.matchAll(pattern)) positions.push(pos + 1 + match.index)
-    return false
-  })
-  return positions
 }
 
 export const repair = new Plugin({

@@ -1,3 +1,7 @@
+main[data-hide-title] .ProseMirror > h1 {
+  display: none;
+}
+
 .ProseMirror {
   --indent: 30px;
   --line: 36px;
@@ -50,8 +54,7 @@
     cursor: pointer;
     text-underline-offset: 3px;
   }
-  mark,
-  .match {
+  mark {
     background: #f6d55866;
     color: inherit;
     border-radius: 3px;
@@ -290,10 +293,6 @@
   }
   .branch.moving {
     opacity: 0.45;
-  }
-  .match.current-match {
-    background: #ffb45185;
-    box-shadow: 0 0 0 1px #eea442;
   }
 }
 

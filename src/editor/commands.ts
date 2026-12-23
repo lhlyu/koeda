@@ -143,7 +143,7 @@ export const describe: Command = (state, dispatch) => {
 }
 
 export const backspace =
-  (focus: string | null): Command =>
+  (focus: string | null, showTitle = true): Command =>
   (state, dispatch) => {
     const { $from, empty } = state.selection
     if (!empty || $from.parentOffset) return false
@@ -154,7 +154,7 @@ export const backspace =
     const prev = state.doc.resolve(pos).nodeBefore
     if (prev?.type !== item) {
       if ($from.depth > 2) return reposition('outdent', focus)(state, dispatch)
-      if (prev?.type === title) dispatch?.(cursor(state.tr, pos - 1))
+      if (showTitle && prev?.type === title) dispatch?.(cursor(state.tr, pos - 1))
       return true
     }
     if (node.childCount === 1 && !node.textContent) {
@@ -248,11 +248,18 @@ export function levels(state: EditorState, focus: string | null, depth: number) 
 
 // Whole-view replacement must include descendants hidden by folding, but never
 // change the siblings of a focused branch. Preserve the focus ID for undo.
-export function replaceView(state: EditorState, focus: string | null, nodes: readonly Node[] = []) {
+export function replaceView(
+  state: EditorState,
+  focus: string | null,
+  nodes: readonly Node[] = [],
+  showTitle = true
+) {
   const root = findItem(state.doc, focus)
   const tr = state.tr
   if (!root) {
-    tr.replaceWith(0, state.doc.content.size, [title.create(), ...(nodes.length ? nodes : [entry()])])
+    const body = nodes.length ? nodes : [entry()]
+    if (showTitle) tr.replaceWith(0, state.doc.content.size, [title.create(), ...body])
+    else tr.replaceWith(state.doc.firstChild!.nodeSize, state.doc.content.size, body)
     return cursor(tr, tr.doc.firstChild!.nodeSize + tr.doc.child(1).firstChild!.nodeSize)
   }
   const first = nodes[0] ?? entry()

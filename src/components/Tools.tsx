@@ -49,7 +49,6 @@ export function Help({ close }: { close: () => void }) {
     ['切换待办', mod + ' Shift L'],
     ['复制分支', mod + ' D'],
     ['删除分支', mod + ' Shift Backspace'],
-    ['查找', mod + ' F'],
     ['撤销 / 重做', mod + ' Z / ' + mod + ' Shift Z'],
   ]
   return (

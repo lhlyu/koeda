@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  ChevronDown,
   ChevronRight,
   ChevronUp,
   CircleCheck,
@@ -22,8 +21,8 @@ import {
   ListTodo,
   MessageSquareText,
   Redo2,
-  Search,
   Trash2,
+  Type,
   Undo2,
   Upload,
   X,
@@ -39,7 +38,7 @@ import { NodeIcons, NodeStyleOptions, useNodeStyle } from './components/NodeStyl
 import { ThemeToggle } from './components/ThemeToggle'
 import { Sprig } from './components/Sprig'
 
-type Panel = 'levels' | 'clear' | 'help' | 'import' | 'search' | 'node' | null
+type Panel = 'levels' | 'clear' | 'help' | 'import' | 'node' | null
 const statusText = {
   saved: '已保存到本地',
   pending: '待保存',
@@ -126,7 +125,6 @@ export default function App() {
           else if (changed) moved = true
         },
         help: () => setPanel('help'),
-        search: () => setPanel('search'),
         menu: showNodeMenu,
         error: setMessage,
       })
@@ -172,7 +170,6 @@ export default function App() {
   function close() {
     // Release the native dialog's focus trap before focusing the editor.
     shell.current?.querySelector<HTMLDialogElement>('dialog[open]')?.close()
-    if (panel === 'search') editor?.search('')
     setPanel(null)
     setIncoming(undefined)
     editor?.view.focus()
@@ -180,13 +177,12 @@ export default function App() {
   useEffect(() => {
     if (!panel) return
     function outside(e: PointerEvent) {
-      if (!['levels', 'node', 'search'].includes(panel!)) return
+      if (panel !== 'levels' && panel !== 'node') return
       if (
         !(e.target as HTMLElement).closest(
-          '.popup,nav [aria-expanded="true"],.level[aria-expanded="true"],.row-action[aria-expanded="true"]'
+          '.popup,.level[aria-expanded="true"],.row-action[aria-expanded="true"]'
         )
       ) {
-        if (panel === 'search') instance.current?.search('')
         setPanel(null)
       }
     }
@@ -279,17 +275,6 @@ export default function App() {
           >
             <Redo2 />
           </button>
-          <button
-            title={'搜索  ' + mod + ' F'}
-            aria-label="搜索"
-            aria-expanded={panel === 'search'}
-            onClick={() => {
-              if (panel === 'search') close()
-              else setPanel('search')
-            }}
-          >
-            <Search />
-          </button>
           <i className="divider" />
           <button
             className="doc-action"
@@ -331,36 +316,11 @@ export default function App() {
             }}
           />
         </nav>
-        {panel === 'search' && (
-          <div className="popup find">
-            <Search size={17} />
-            <input
-              autoFocus
-              placeholder="查找全文"
-              onChange={(e) => editor?.search(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing)
-                  editor?.search(info!.query, e.shiftKey ? -1 : 1)
-              }}
-            />
-            <small>
-              {(info?.index ?? -1) + 1} / {info?.total}
-            </small>
-            <button aria-label="上一处" onClick={() => editor?.search(info!.query, -1)}>
-              <ChevronUp />
-            </button>
-            <button aria-label="下一处" onClick={() => editor?.search(info!.query)}>
-              <ChevronDown />
-            </button>
-            <button aria-label="关闭" onClick={close}>
-              <X />
-            </button>
-          </div>
-        )}
       </header>
       <main
         ref={pane}
         data-markers={markers.style}
+        data-hide-title={info?.showTitle === false || undefined}
         onScroll={() => {
           if (panel === 'node') setPanel(null)
         }}
@@ -371,7 +331,7 @@ export default function App() {
       >
         {info?.focus && (
           <div className="crumbs">
-            <button onClick={() => editor?.zoom(null)}>{info.title || '全文'}</button>
+            <button onClick={() => editor?.zoom(null)}>{(info.showTitle && info.title) || '全文'}</button>
             {info.chain.map((n) => (
               <span key={n.attrs.id}>
                 <ChevronRight size={14} />
@@ -382,7 +342,7 @@ export default function App() {
             ))}
           </div>
         )}
-        {info?.empty && !info.focus && <Sprig />}
+        {info?.empty && info.showTitle && !info.focus && <Sprig />}
         {info?.controls &&
           !info.empty &&
           createPortal(
@@ -440,8 +400,8 @@ export default function App() {
           <div className="anchor">
             <button
               className="level"
-              aria-label="显示层级与节点样式"
-              title="显示层级与节点样式"
+              aria-label="显示层级、节点样式与标题"
+              title="显示层级、节点样式与标题"
               aria-expanded={panel === 'levels'}
               onClick={() => toggle('levels')}
             >
@@ -451,6 +411,19 @@ export default function App() {
             </button>
             {panel === 'levels' && (
               <div className="popup menu upwards">
+                <button
+                  role="switch"
+                  aria-checked={info?.showTitle ?? true}
+                  onClick={() => {
+                    editor?.toggleTitle()
+                    close()
+                  }}
+                >
+                  <Type size={16} />
+                  显示标题
+                  <span className="switch-track" aria-hidden="true" />
+                </button>
+                <hr />
                 <div className="option-heading">显示层级</div>
                 {levels.map((label, i) => (
                   <button
