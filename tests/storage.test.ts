@@ -1,6 +1,6 @@
 import { createAutosave } from '../src/storage/autosave'
 import { test, expect } from 'bun:test'
-import { recover } from '../src/storage/draft'
+import { recover } from '../src/storage/library'
 import { blank } from '../src/editor/schema'
 import { importMarkdown } from '../src/editor/files'
 import { decodeSnapshot, encodeSnapshot } from '../src/storage/snapshot'

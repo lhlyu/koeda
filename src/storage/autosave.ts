@@ -4,8 +4,8 @@ const maxWaitMs = 10_000
 type Schedule = (action: () => void, delay: number) => () => void
 
 const scheduleTimer: Schedule = (action, delay) => {
-  const timer = window.setTimeout(action, delay)
-  return () => window.clearTimeout(timer)
+  const timer = setTimeout(action, delay)
+  return () => clearTimeout(timer)
 }
 
 // Schedule a read of the latest document, not a precomputed copy per keystroke.

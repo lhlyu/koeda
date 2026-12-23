@@ -401,14 +401,14 @@ export function createEditor(
     move: (dir: Direction) => run(move(dir)),
     remove: () => run(remove(focus)),
     duplicate: () => run(duplicate(focus)),
-    replace(data?: Snapshot) {
+    replace(data?: Snapshot, edited = true) {
       layout.clear(container)
       const state = makeState(data)
       wholeSelection = undefined
       view.updateState(state)
       view.focus()
       scroller.scrollTop = data?.scroll ?? 0
-      callbacks.change(true, true)
+      callbacks.change(edited, edited)
     },
   }
 }

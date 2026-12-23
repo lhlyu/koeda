@@ -14,6 +14,9 @@ import {
   Download,
   Ellipsis,
   Focus,
+  FilePlus2,
+  History,
+  FileText,
   IndentDecrease,
   IndentIncrease,
   Keyboard,
@@ -33,19 +36,22 @@ import { describe, toggleTask } from './editor/commands'
 import { download, importMarkdown } from './editor/files'
 import type { Snapshot } from './storage/snapshot'
 import { followViewport, keepCaretVisible } from './editor/viewport'
-import { openDraft, type SaveStatus } from './storage/draft'
+import { openDraft, type DraftSession, type SaveStatus } from './storage/draft'
 import { Format, Help, mod, Modal } from './components/Tools'
 import { NodeIcons, NodeStyleOptions, useNodeStyle } from './components/NodeStyle'
 import { ThemeToggle } from './components/ThemeToggle'
+import type { Entry } from './storage/library'
+import { ArticleHistory } from './components/ArticleHistory'
 import { Sprig } from './components/Sprig'
 
-type Panel = 'levels' | 'clear' | 'help' | 'import' | 'node' | null
+type Panel = 'levels' | 'clear' | 'help' | 'import' | 'node' | 'history' | null
 const statusText = {
+  empty: '输入正文后自动保存',
   saved: '已保存到本地',
   pending: '待保存',
   saving: '保存中…',
   error: '保存失败，请导出 Markdown',
-  conflict: '其他标签页已修改，请先导出 Markdown再刷新',
+  conflict: '其他标签页已修改，请先导出 Markdown 再刷新',
 }
 const levels = ['全部层级', '仅第一级', '前两级', '前三层']
 
@@ -57,7 +63,10 @@ export default function App() {
   const uploader = useRef<HTMLInputElement>(null)
   const instance = useRef<Editor | null>(null)
   const [info, setInfo] = useState<ReturnType<Editor['info']>>()
-  const [status, setStatus] = useState<SaveStatus>('saved')
+  const session = useRef<DraftSession | undefined>(undefined)
+  const [articles, setArticles] = useState<Entry[]>([])
+  const [switching, setSwitching] = useState(false)
+  const [status, setStatus] = useState<SaveStatus>('empty')
   const [panel, setPanel] = useState<Panel>(null)
   const level = info?.level ?? 0
   const [point, setPoint] = useState({ left: 0, top: 0 })
@@ -67,6 +76,7 @@ export default function App() {
   const [dragging, setDragging] = useState(false)
   const editor = instance.current
   const StatusIcon = {
+    empty: FileText,
     pending: Clock3,
     saving: LoaderCircle,
     saved: CircleCheck,
@@ -104,7 +114,7 @@ export default function App() {
     })
     resize.observe(scroller)
     let closed = false
-    let db: Awaited<ReturnType<typeof openDraft>> | undefined
+    let db: DraftSession | undefined
     let moved = false
     const onScroll = () => {
       if (scroller.clientWidth === previousWidth) {
@@ -128,7 +138,11 @@ export default function App() {
         setStatus('error')
         setMessage('无法读取本地存储，当前编辑请导出 Markdown')
       }
-      if (closed) return
+      if (closed) {
+        db?.close()
+        return
+      }
+      session.current = db
       const app = createEditor(mount.current!, scroller, db?.data, {
         change(changed, contentChanged) {
           setInfo(app.info())
@@ -157,10 +171,16 @@ export default function App() {
       scroller.removeEventListener('scroll', onScroll)
       resize.disconnect()
       document.removeEventListener('visibilitychange', hide)
+      db?.close()
+      session.current = undefined
       instance.current?.view.destroy()
       instance.current = null
     }
   }, [])
+
+  useLayoutEffect(() => {
+    if (!switching && !panel && !matchMedia('(pointer: coarse)').matches) instance.current?.view.focus()
+  }, [switching])
 
   useEffect(() => {
     document.title = info?.title ? info.title + ' · koeda' : 'koeda · 枝丫大纲'
@@ -182,11 +202,12 @@ export default function App() {
     // Release the native dialog's focus trap before focusing the editor.
     shell.current?.querySelector<HTMLDialogElement>('dialog[open]')?.close()
     setPanel(null)
+    setArticles([])
     setIncoming(undefined)
     editor?.view.focus()
   }
   useEffect(() => {
-    if (!panel) return
+    if (!panel || panel === 'history') return
     function outside(e: PointerEvent) {
       if (panel !== 'levels' && panel !== 'node') return
       if (
@@ -227,10 +248,54 @@ export default function App() {
   function exportFile() {
     if (editor) download(editor.view.state.doc)
   }
-  function replace() {
+  async function changeArticle(action: 'new' | 'history' | 'import') {
+    const db = session.current
+    if (!db || !editor || switching) return
+    setSwitching(true)
+    try {
+      if (action === 'history') {
+        setArticles(await db.list(editor.position()))
+        setPanel('history')
+      } else {
+        await db.select(null, editor.position())
+        setBackup(undefined)
+        editor.replace(action === 'import' ? incoming : undefined, action === 'import')
+        close()
+      }
+    } catch {
+      setMessage('无法读取或保存文章，请先导出当前内容。')
+      close()
+    } finally {
+      setSwitching(false)
+    }
+  }
+
+  async function openArticle(id: string) {
+    const db = session.current
+    if (!editor || !db) return
+    if (id !== db.id) {
+      const data = await db.select(id, editor.position())
+      setBackup(undefined)
+      editor.replace(data, false)
+    }
+    close()
+  }
+
+  async function removeArticle(entry: Entry | 'all') {
+    const db = session.current
+    if (!editor || !db) return
+    const reset = await db.remove(entry)
+    if (reset || entry === 'all') setBackup(undefined)
+    if (reset) {
+      editor.replace(undefined, false)
+    }
+    setArticles(await db.list())
+  }
+
+  function clearArticle() {
     if (!editor) return
-    setBackup({ data: editor.snapshot(), message: incoming ? '文档已替换' : '文档已清空' })
-    editor.replace(incoming)
+    setBackup({ data: editor.snapshot(), message: '文档已清空' })
+    editor.replace()
     close()
   }
 
@@ -243,7 +308,7 @@ export default function App() {
         e.preventDefault()
         e.stopPropagation()
         setDragging(false)
-        void load(e.dataTransfer.files[0])
+        if (session.current && !switching && !panel) void load(e.dataTransfer.files[0])
       }}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
@@ -256,7 +321,7 @@ export default function App() {
       }}
     >
       <NodeIcons />
-      <header>
+      <header inert={switching}>
         <div className="identity">
           <div className="wordmark">
             <img src="/koeda.svg" alt="" />
@@ -288,6 +353,26 @@ export default function App() {
           <i className="divider" />
           <button
             className="doc-action"
+            title="新建文章"
+            aria-label="新建文章"
+            disabled={!session.current}
+            onClick={() => void changeArticle('new')}
+          >
+            <FilePlus2 size={18} />
+            <span>新建</span>
+          </button>
+          <button
+            className="doc-action"
+            title="历史文章"
+            aria-label="历史文章"
+            disabled={!session.current}
+            onClick={() => void changeArticle('history')}
+          >
+            <History size={18} />
+            <span>历史</span>
+          </button>
+          <button
+            className="doc-action"
             title="清空"
             aria-label="清空"
             disabled={info?.empty}
@@ -298,6 +383,7 @@ export default function App() {
           </button>
           <button
             className="doc-action"
+            disabled={!session.current}
             title="导入 Markdown（.md）"
             aria-label="导入 Markdown"
             onClick={() => uploader.current?.click()}
@@ -329,6 +415,7 @@ export default function App() {
       </header>
       <main
         ref={pane}
+        inert={switching}
         data-markers={markers.style}
         data-hide-title={info?.showTitle === false || undefined}
         onScroll={() => {
@@ -388,7 +475,7 @@ export default function App() {
         )}
         {editor && info?.selected && !panel && <Format editor={editor} marks={info.markNames} />}
       </main>
-      <footer>
+      <footer inert={switching}>
         <div className="stats">
           {info?.count ?? 1} 个节点 <b>·</b> {info?.chars.toLocaleString() ?? 0} 字
         </div>
@@ -467,6 +554,15 @@ export default function App() {
           </button>
         </div>
       </footer>
+      {panel === 'history' && session.current && (
+        <ArticleHistory
+          entries={articles}
+          current={session.current.id}
+          close={close}
+          open={openArticle}
+          remove={removeArticle}
+        />
+      )}
       {panel === 'help' && <Help close={close} />}
       {editor && panel === 'node' && (
         <div className="popup menu context" style={point} onClick={close}>
@@ -504,17 +600,22 @@ export default function App() {
         </div>
       )}
       {(panel === 'clear' || panel === 'import') && (
-        <Modal title={incoming ? '导入 Markdown？' : '清空当前文档？'} close={close}>
-          <p>
-            {incoming ? '导入将替换' : '即将清空'}整篇文档，包含 {info?.count} 个节点、{info?.chars}{' '}
-            字。建议先导出 Markdown 文件。
-          </p>
+        <Modal title={incoming ? '导入 Markdown？' : '清空当前文章？'} close={close}>
+          {incoming ? (
+            <p>导入后将新建一篇文章，当前正文会保留在历史中。</p>
+          ) : (
+            <p>将清空当前文章的 {info?.count} 个节点，并从历史中移除这篇文章。其他文章不受影响。</p>
+          )}
           <div className="buttons">
             <button autoFocus onClick={close}>
               取消
             </button>
-            <button onClick={exportFile}>导出 .md</button>
-            <button className={incoming ? 'primary' : 'destructive'} onClick={replace}>
+            {!incoming && <button onClick={exportFile}>导出 .md</button>}
+            <button
+              className={incoming ? 'primary' : 'destructive'}
+              disabled={switching}
+              onClick={incoming ? () => void changeArticle('import') : clearArticle}
+            >
               {incoming ? '确认导入' : '确认清空'}
             </button>
           </div>
