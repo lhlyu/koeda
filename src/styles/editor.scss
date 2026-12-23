@@ -117,7 +117,8 @@
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: var(--soft);
+      background: currentColor;
+      transition: box-shadow 120ms;
     }
     &:active {
       cursor: grabbing;
@@ -153,7 +154,6 @@
 .blank .dot::after {
   width: 7px;
   height: 7px;
-  background: var(--accent);
 }
 .focused {
   .ProseMirror,
@@ -230,6 +230,12 @@
       width: 27px;
       padding-right: 7px;
       margin-right: -7px;
+      transition: color 120ms;
+      @media (hover: hover) {
+        &:hover {
+          color: var(--ink);
+        }
+      }
     }
     .arrow {
       visibility: hidden;
@@ -276,9 +282,11 @@
       opacity: 1;
     }
   }
-  &.ProseMirror-focused .branch.current > .controls .dot::after,
-  .branch .controls .dot:hover::after {
-    background: var(--accent);
+  &.ProseMirror-focused .branch.current > .controls .dot {
+    color: var(--accent);
+    &::after {
+      box-shadow: 0 0 0 5px var(--marker-focus);
+    }
   }
   .branch.moving {
     opacity: 0.45;
@@ -310,16 +318,18 @@
     display: none;
   }
   .dot svg {
+    // Keep the 16px glyph centred on the guide without moving the text.
     display: block;
+    width: 24px;
+    height: 24px;
+    padding: 4px;
+    border-radius: 6px;
+    transition: background-color 120ms;
     pointer-events: none;
   }
-  .arrow:not([hidden]) + .dot,
-  .dot:hover {
-    color: var(--accent);
-  }
 }
-[data-markers='files'] .ProseMirror-focused .branch.current > .controls .dot {
-  color: var(--accent);
+[data-markers='files'] .ProseMirror-focused .branch.current > .controls .dot svg {
+  background-color: var(--marker-focus);
 }
 
 main:has(.fold-transition) {
