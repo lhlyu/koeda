@@ -39,17 +39,17 @@ export function Modal({ title, close, children }: { title: string; close: () => 
 
 export function Help({ close }: { close: () => void }) {
   const keys = [
-    ['新建同级节点', 'Enter'],
+    ['新建同级', 'Enter'],
     ['缩进 / 提升', 'Tab / Shift Tab'],
-    ['编辑描述', 'Shift Enter'],
-    ['上下移动分支', mod + ' Shift ↑ / ↓'],
-    ['折叠或展开', mod + ' .'],
+    ['描述', 'Shift Enter'],
+    ['移动分支', mod + ' Shift ↑ / ↓'],
+    ['折叠 / 展开', mod + ' .'],
     ['聚焦 / 返回', mod + ' ] / ['],
-    ['显示前 1～3 级', mod + ' Alt 1 / 2 / 3'],
-    ['添加或移除待办', mod + ' Shift L'],
+    ['显示层级', mod + ' Alt 1 / 2 / 3'],
+    ['切换待办', mod + ' Shift L'],
     ['复制分支', mod + ' D'],
     ['删除分支', mod + ' Shift Backspace'],
-    ['查找全文', mod + ' F'],
+    ['查找', mod + ' F'],
     ['撤销 / 重做', mod + ' Z / ' + mod + ' Shift Z'],
   ]
   return (
@@ -62,19 +62,8 @@ export function Help({ close }: { close: () => void }) {
           </div>
         ))}
       </div>
-      <p>
-        点击节点图标聚焦，拖动图标调整位置。点击当前行右侧的「…」或右键点击图标打开节点操作。选中文字可设置格式。按住{' '}
-        {mod} 点击链接即可打开。
-      </p>
-      <p>在右下角的层级菜单中，可切换圆点或文件夹与文件样式。</p>
-      <p>内容仅保存在当前浏览器，清除站点数据后会丢失。可随时导出 Markdown 文件保存正文。</p>
-      {import.meta.env.PROD && (
-        <p>
-          {navigator.serviceWorker?.controller
-            ? '此浏览器已支持离线打开。'
-            : '离线资源尚未就绪，重新打开时请保持联网。'}
-        </p>
-      )}
+      <p className="pointer-tip">点击图标聚焦，拖动排序。</p>
+      <p className="touch-tip">点图标折叠或展开，点「…」聚焦。</p>
       <div className="buttons">
         <button className="primary" onClick={close}>
           知道了

@@ -14,6 +14,7 @@ import {
   CopyPlus,
   Download,
   Ellipsis,
+  Focus,
   IndentDecrease,
   IndentIncrease,
   Keyboard,
@@ -77,7 +78,7 @@ export default function App() {
     const bounds = shell.current!.getBoundingClientRect()
     setPoint({
       left: Math.max(8, Math.min(x, innerWidth - 194)),
-      top: Math.max(bounds.top + 8, Math.min(y, bounds.bottom - 263)),
+      top: Math.max(bounds.top + 8, Math.min(y, bounds.bottom - 300)),
     })
     setPanel('node')
   }
@@ -169,6 +170,8 @@ export default function App() {
   }, [message])
 
   function close() {
+    // Release the native dialog's focus trap before focusing the editor.
+    shell.current?.querySelector<HTMLDialogElement>('dialog[open]')?.close()
     if (panel === 'search') editor?.search('')
     setPanel(null)
     setIncoming(undefined)
@@ -484,6 +487,12 @@ export default function App() {
       {panel === 'help' && <Help close={close} />}
       {editor && panel === 'node' && (
         <div className="popup menu context" style={point} onClick={close}>
+          {info?.branchId && (
+            <button onClick={() => editor.zoom(info.branchId)}>
+              <Focus />
+              聚焦分支
+            </button>
+          )}
           <button onClick={() => editor.run(describe)}>
             <MessageSquareText />
             编辑描述

@@ -2,7 +2,8 @@ import { type Node } from 'prosemirror-model'
 import { Plugin, TextSelection, type EditorState } from 'prosemirror-state'
 import { Decoration, DecorationSet, type EditorView, type NodeView } from 'prosemirror-view'
 import { item, hasChildren, path, uid } from './schema'
-import { cursor, fold, move, range } from './commands'
+import { cursor, move, range } from './commands'
+import { toggleBranch } from './folding'
 
 export function outlineDecorations(
   state: EditorState,
@@ -69,7 +70,13 @@ export const repair = new Plugin({
   },
 })
 
-function startDrag(e: PointerEvent, view: EditorView, pos: number, scroller: HTMLElement, zoom: () => void) {
+function startDrag(
+  e: PointerEvent,
+  view: EditorView,
+  pos: number,
+  scroller: HTMLElement,
+  activate: () => void
+) {
   const original = view.state.doc
   const source = view.nodeDOM(pos) as HTMLElement
   const block = range(view.state, pos)!
@@ -119,8 +126,8 @@ function startDrag(e: PointerEvent, view: EditorView, pos: number, scroller: HTM
     line.remove()
     source.classList.remove('moving')
     if (event.type === 'pointercancel' || view.isDestroyed || view.state.doc !== original) return
-    if (!active) zoom()
-    else if (dest !== undefined) {
+    if (!active) return activate()
+    if (dest !== undefined) {
       const tr = move(view.state, block, dest, open)
       if (tr) view.dispatch(tr)
     }
@@ -157,7 +164,8 @@ export function branchView(
     return btn
   }
   const arrow = button('arrow', '展开或折叠')
-  const dot = button('dot', '点击聚焦 · 拖动排序 · 右键操作')
+  const dot = button('dot', '点击聚焦 · 拖动排序')
+  const touchMode = () => matchMedia('(max-width: 720px), (hover: none), (pointer: coarse)').matches
   const svgNS = 'http://www.w3.org/2000/svg'
   const icon = document.createElementNS(svgNS, 'svg')
   icon.setAttribute('aria-hidden', 'true')
@@ -190,13 +198,15 @@ export function branchView(
       arrow.title = '折叠子节点'
       dom.style.removeProperty('--hidden-count')
     }
+    dot.title = touchMode() && !arrow.hidden ? arrow.title : '点击聚焦 · 拖动排序'
+    dot.setAttribute('aria-label', dot.title)
     dom.classList.toggle('completed', !!next.attrs.done)
     dom.classList.toggle('todo', next.attrs.done !== null)
     return true
   }
   update(node)
   arrow.onclick = () => {
-    view.dispatch(fold(view.state, getPos()!))
+    toggleBranch(view, getPos()!)
     view.focus()
   }
   box.onclick = () => {
@@ -211,7 +221,12 @@ export function branchView(
       const anchor = view.state.selection.$anchor
       const target = pos + (anchor.pos > pos ? 2 : node.firstChild!.nodeSize)
       view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor.pos, target)))
-    } else startDrag(e, view, pos, scroller, () => zoom(node.attrs.id))
+    } else
+      startDrag(e, view, pos, scroller, () => {
+        const touch = e.pointerType === 'touch' || touchMode()
+        if (touch && hasChildren(node)) toggleBranch(view, pos)
+        else zoom(node.attrs.id)
+      })
   }
   dot.oncontextmenu = (e) => {
     e.preventDefault()

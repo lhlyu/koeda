@@ -218,7 +218,9 @@ export const toggleTask: Command = (state, dispatch) => {
 export function fold(state: EditorState, pos: number) {
   const node = state.doc.nodeAt(pos)!
   const tr = state.tr.setNodeAttribute(pos, 'folded', !node.attrs.folded)
-  if (!node.attrs.folded && state.selection.to > pos && state.selection.from < pos + node.nodeSize)
+  const firstChild =
+    pos + 1 + node.firstChild!.nodeSize + (node.children[1]?.type === note ? node.child(1).nodeSize : 0)
+  if (!node.attrs.folded && state.selection.to > firstChild && state.selection.from < pos + node.nodeSize)
     cursor(tr, pos + node.firstChild!.nodeSize)
   return tr
 }

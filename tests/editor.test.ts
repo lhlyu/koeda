@@ -242,3 +242,11 @@ suite('editing regressions', () => {
     expect(fixture(e.md).md).toBe(e.md)
   })
 })
+
+test('folding preserves a caret in the visible parent label or description', () => {
+  const e = fixture('parent\n  > detail\n  - child')
+  e.at(0, 2)
+  expect(fold(e.s, 2).selection.from).toBe(e.s.selection.from)
+  e.run(describe)
+  expect(fold(e.s, 2).selection.from).toBe(e.s.selection.from)
+})

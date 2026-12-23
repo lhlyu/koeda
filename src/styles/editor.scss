@@ -72,7 +72,7 @@
     top: calc(var(--line) - 4px);
     bottom: 6px;
   }
-  &.folded:not(.zoom, .ancestor) > .children > .branch {
+  &.folded:not(.zoom, .ancestor, .fold-transition) > .children > .branch {
     display: none;
   }
   &.completed > .children > .label {
@@ -214,35 +214,50 @@
     pointer-events: none;
     user-select: none;
   }
-  .branch.folded:not(.zoom)::before {
+  .branch.folded:not(.zoom, .fold-transition)::before {
     display: none;
   }
+  .branch.fold-transition {
+    // Clip vertically only. Controls live outside the branch's horizontal bounds.
+    clip-path: inset(0 -48px);
+    > .children > .branch {
+      pointer-events: none;
+    }
+  }
   .branch .controls {
-    .arrow,
     .dot {
       background: transparent;
+      width: 27px;
+      padding-right: 7px;
+      margin-right: -7px;
     }
     .arrow {
-      opacity: 0.7;
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
       color: var(--soft);
+      // Centre the triangle on the parent guide. The opaque patch is shorter
+      // than the hit area and hides just enough of the line above and below.
+      width: var(--indent);
+      margin-left: calc(20px - var(--indent));
+      padding-right: calc(var(--indent) - 20px);
+      background: linear-gradient(var(--bg), var(--bg)) 3px center / 14px 17px no-repeat;
       transition:
-        opacity 120ms,
-        color 120ms;
+        opacity 90ms,
+        color 90ms;
       &::before {
         content: '';
         width: 8px;
         height: 5px;
         background: currentColor;
         clip-path: polygon(0 0, 100% 0, 50% 100%);
-        transition: transform 120ms;
+        transition: transform 130ms ease-out;
       }
       &[aria-expanded='false']::before {
         transform: rotate(-90deg);
       }
-      &:hover,
-      &:focus-visible {
+      &:hover {
         color: var(--ink);
-        opacity: 1;
       }
     }
     .row-action {
@@ -252,12 +267,13 @@
     }
   }
   @media (hover: hover) and (pointer: fine) and (min-width: 721px) {
-    .branch:not(.folded) > .controls .arrow {
-      opacity: 0;
+    .branch > .controls .arrow:not([hidden]) {
+      visibility: visible;
+      pointer-events: auto;
     }
-    .branch:not(.folded):has(> .children > :is(.label, .note):hover, > .controls:hover) > .controls .arrow,
-    .branch:not(.folded) > .controls .arrow:focus-visible {
-      opacity: 0.8;
+    .branch:has(> .children > :is(.label, .note):hover, > .controls:hover) > .controls .arrow,
+    .branch > .controls .arrow:focus-visible {
+      opacity: 1;
     }
   }
   &.ProseMirror-focused .branch.current > .controls .dot::after,
@@ -304,4 +320,19 @@
 }
 [data-markers='files'] .ProseMirror-focused .branch.current > .controls .dot {
   color: var(--accent);
+}
+
+main:has(.fold-transition) {
+  overflow-anchor: none;
+}
+.touch-tip {
+  display: none;
+}
+@media (max-width: 720px), (hover: none), (pointer: coarse) {
+  .pointer-tip {
+    display: none;
+  }
+  .touch-tip {
+    display: block;
+  }
 }

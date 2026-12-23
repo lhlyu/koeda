@@ -27,7 +27,6 @@ import {
   visibleLevel,
   duplicate,
   enter,
-  fold,
   levels,
   range,
   remove,
@@ -35,6 +34,7 @@ import {
   toggleTask,
   type Direction,
 } from './commands'
+import { toggleBranch } from './folding'
 import { importMarkdown, parseLines, readBackup, serialize, type Snapshot } from './files'
 import { branchView, findMatches, outlineDecorations, repair } from './outline'
 
@@ -85,8 +85,7 @@ export function createEditor(
   }
   const toggle: Command = (state) => {
     const row = current(state)
-    if (row && row.node.attrs.id !== focus && row.node.lastChild?.type === item)
-      view.dispatch(fold(state, row.pos))
+    if (row && row.node.attrs.id !== focus && row.node.lastChild?.type === item) toggleBranch(view, row.pos)
     return true
   }
   const selectLevels = (level: number) => {
@@ -387,6 +386,7 @@ export function createEditor(
     )
     return {
       ...totals,
+      branchId: row?.node.lastChild?.type === item ? row.node.attrs.id : null,
       controls: active?.querySelector(':scope > .controls'),
       empty: isBlank(doc),
       level: visibleLevel(doc, focus),
