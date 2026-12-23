@@ -39,14 +39,19 @@ import { importMarkdown, parseLines, readBackup, serialize, type Snapshot } from
 import { branchView, findMatches, outlineDecorations, repair } from './outline'
 
 interface Callbacks {
-  change: (edited: boolean, immediate?: boolean) => void
+  change: (changed: boolean, contentChanged?: boolean) => void
   menu: (x: number, y: number) => void
   search: () => void
   help: () => void
   error: (message: string) => void
 }
 
-export function createEditor(container: HTMLElement, initial: Snapshot | undefined, callbacks: Callbacks) {
+export function createEditor(
+  container: HTMLElement,
+  scroller: HTMLElement,
+  initial: Snapshot | undefined,
+  callbacks: Callbacks
+) {
   let focus: string | null = null
   let query = ''
   let matches: number[] = []
@@ -65,7 +70,13 @@ export function createEditor(container: HTMLElement, initial: Snapshot | undefin
       findItem(view.state.doc, returnTo?.attrs.id)?.pos ?? pos ?? view.state.doc.firstChild!.nodeSize
     view.dispatch(cursor(view.state.tr, target + 2))
     view.focus()
-    if (!returnTo) window.scrollTo(0, 0)
+    if (!returnTo) scroller.scrollTop = 0
+    else
+      requestAnimationFrame(() => {
+        if (view.isDestroyed) return
+        const anchor = view.dom.querySelector('.current > .children > .label')
+        anchor?.scrollIntoView({ block: 'nearest' })
+      })
   }
   const zoomOut = () => {
     if (!focus) return false
@@ -222,9 +233,9 @@ export function createEditor(container: HTMLElement, initial: Snapshot | undefin
       'aria-multiline': 'true',
       spellcheck: 'false',
     },
-    scrollThreshold: { top: 82, bottom: 78, left: 0, right: 0 },
-    scrollMargin: { top: 100, bottom: 100, left: 0, right: 0 },
-    nodeViews: { item: (node, view, pos) => branchView(node, view, pos, zoom, callbacks.menu) },
+    scrollThreshold: { top: 8, bottom: 8, left: 0, right: 0 },
+    scrollMargin: { top: 18, bottom: 18, left: 0, right: 0 },
+    nodeViews: { item: (node, view, pos) => branchView(node, view, pos, zoom, callbacks.menu, scroller) },
     decorations: (state) => outlineDecorations(state, focus, matches, query),
     dispatchTransaction(tr) {
       const state = view.state.apply(tr)
@@ -355,7 +366,7 @@ export function createEditor(container: HTMLElement, initial: Snapshot | undefin
       version: 1,
       caret: view.state.selection.head,
       focus,
-      scroll: window.scrollY,
+      scroll: scroller.scrollTop,
     }
   }
   function snapshot(): Snapshot {
@@ -393,6 +404,7 @@ export function createEditor(container: HTMLElement, initial: Snapshot | undefin
   }
   return {
     view,
+    scroller,
     zoom,
     snapshot,
     position,
@@ -411,7 +423,7 @@ export function createEditor(container: HTMLElement, initial: Snapshot | undefin
       index = -1
       view.updateState(state)
       view.focus()
-      window.scrollTo(0, data?.scroll ?? 0)
+      scroller.scrollTop = data?.scroll ?? 0
       callbacks.change(true, true)
     },
   }

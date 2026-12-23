@@ -1,7 +1,8 @@
 import { uid } from '../id'
+import { createAutosave } from './autosave'
 import type { Snapshot } from '../editor/files'
 
-export type SaveStatus = 'saving' | 'saved' | 'error' | 'conflict'
+export type SaveStatus = 'pending' | 'saving' | 'saved' | 'error' | 'conflict'
 type Revision = number | string
 interface Draft {
   revision: Revision
@@ -12,6 +13,28 @@ interface Pending extends Draft {
   inFlight?: Revision
 }
 const journal = 'koeda:pending'
+const positionKey = 'koeda:position'
+type Position = Omit<Snapshot, 'doc'>
+
+function restorePosition(draft?: Draft) {
+  if (!draft) return
+  try {
+    const saved = JSON.parse(localStorage.getItem(positionKey) ?? 'null')
+    if (
+      saved?.revision === draft.revision &&
+      Number.isInteger(saved.caret) &&
+      Number.isFinite(saved.scroll) &&
+      (saved.focus === null || typeof saved.focus === 'string')
+    ) {
+      const { caret, scroll, focus } = saved
+      return { ...draft.data, caret, scroll, focus }
+    }
+  } catch {
+    // The last committed snapshot already includes a fallback position.
+  }
+  return draft.data
+}
+
 const store = 'drafts'
 
 function database() {
@@ -50,8 +73,12 @@ export async function openDraft(report: (status: SaveStatus) => void) {
   let pending: Draft | null = null
   let writing: Revision | undefined
   let conflict = false
-  let timer: number | undefined
-  const initial = recovered ?? existing?.data
+  const initial = recovered ?? restorePosition(existing)
+  let read: (() => Snapshot) | undefined
+  const autosave = createAutosave(() => {
+    if (!conflict && read) save(read())
+    read = undefined
+  })
 
   function checkpoint() {
     if (!pending || conflict) return
@@ -63,7 +90,6 @@ export async function openDraft(report: (status: SaveStatus) => void) {
   }
 
   function flush() {
-    window.clearTimeout(timer)
     if (writing || conflict || !pending) return
     const next = pending
     writing = next.revision
@@ -98,35 +124,20 @@ export async function openDraft(report: (status: SaveStatus) => void) {
       writing = undefined
       if (next === pending) {
         pending = null
-        report('saved')
+        if (!autosave.dirty) report('saved')
         if (readJournal()?.revision === revision) localStorage.removeItem(journal)
       } else flush()
     }
   }
 
-  // View state can be persisted without creating a new content version.
-  // A stale tab must neither write its old text nor lock other tabs on scroll.
-  function savePosition(position: Omit<Snapshot, 'doc'>) {
-    if (conflict || (!initial && !pending && revision === 0)) return
-    if (pending) {
-      if (writing !== pending.revision) pending.data = { ...pending.data, ...position }
-      return
-    }
-    const expected = revision
-    let tx: IDBTransaction
+  // Selection and scrolling never rewrite the document. Only restore a
+  // position if it belongs to the same revision as the stored content.
+  function savePosition(position: Position) {
+    if (conflict || !revision || pending) return
     try {
-      tx = db.transaction(store, 'readwrite')
+      localStorage.setItem(positionKey, JSON.stringify({ revision, ...position }))
     } catch {
-      writing = undefined
-      report('error')
-      return
-    }
-    const drafts = tx.objectStore(store)
-    const req = drafts.get('active')
-    req.onsuccess = () => {
-      const current: Draft | undefined = req.result
-      if (current?.revision !== expected) return
-      drafts.put({ ...current, data: { ...current.data, ...position } }, 'active')
+      // Storage may be blocked. The IndexedDB draft is still intact.
     }
   }
 
@@ -134,16 +145,22 @@ export async function openDraft(report: (status: SaveStatus) => void) {
     if (conflict) return
     pending = { data: value, revision: uid() }
     report('saving')
-    window.clearTimeout(timer)
-    timer = window.setTimeout(flush, 120)
+    flush()
   }
 
   return {
     data: initial,
-    savePosition,
     recovered,
     save,
-    leaving() {
+    edit(snapshot: () => Snapshot) {
+      if (conflict) return
+      read = snapshot
+      if (!autosave.dirty) report('pending')
+      autosave.edit()
+    },
+    leaving(position?: Position) {
+      autosave.flush()
+      if (position) savePosition(position)
       checkpoint()
       flush()
     },

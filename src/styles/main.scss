@@ -1,9 +1,12 @@
 @use 'editor';
 @use 'popups';
+@use 'dracula';
 
 :root {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  color-scheme: light dark;
+  color-scheme: light;
+  --selection: #81bd994d;
+  --line-highlight: color-mix(in srgb, var(--wash) 54%, transparent);
   --bg: #fff;
   --ink: #272f2a;
   --muted: #68726c;
@@ -19,22 +22,16 @@
   color: var(--ink);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
-  @media (prefers-color-scheme: dark) {
-    --bg: #1b201e;
-    --ink: #eff2ed;
-    --muted: #b0b9b4;
-    --soft: #919d97;
-    --ghost: #737f78;
-    --border: #303a34;
-    --hover: #29322d;
-    --accent: #8fc9a5;
-    --wash: #23392d;
-    --red: #ff9489;
-  }
 }
 * {
   box-sizing: border-box;
 }
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body,
 h1,
 h2 {
@@ -133,10 +130,8 @@ nav,
 }
 header,
 footer {
-  position: fixed;
+  position: relative;
   z-index: 5;
-  left: 0;
-  right: 0;
   padding: 0 clamp(24px, 3.2vw, 64px);
   justify-content: space-between;
   background: color-mix(in srgb, var(--bg) 94%, transparent);
@@ -145,8 +140,8 @@ footer {
   user-select: none;
 }
 header {
-  top: 0;
-  height: var(--bar);
+  height: calc(var(--bar) + env(safe-area-inset-top, 0px));
+  padding-top: env(safe-area-inset-top, 0px);
   border-bottom: 1px solid var(--border);
 }
 .wordmark {
@@ -198,21 +193,30 @@ nav {
 .anchor {
   position: relative;
 }
-main {
-  position: relative;
-  margin: 0 auto;
-  padding: 32px 0 160px;
-  width: min(820px, calc(100% - 144px));
-  min-height: calc(100vh - var(--bar));
-}
 .app {
-  padding-top: var(--bar);
-  min-height: 100dvh;
+  position: fixed;
+  inset: var(--view-top, 0px) 0 auto;
+  height: 100vh;
+  height: var(--view-height, 100dvh);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+  overflow: clip;
+}
+
+main {
+  --gutter: max(72px, (100% - 820px) / 2);
+  position: relative;
+  overflow: hidden auto;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 16px;
+  padding: 32px var(--gutter) 40px;
 }
 .sprig {
   position: absolute;
   width: 98px;
-  right: 12px;
+  right: calc(var(--gutter) + 12px);
   margin-top: -6px;
   color: #73966a;
   pointer-events: none;
@@ -248,8 +252,7 @@ kbd {
   white-space: nowrap;
 }
 footer {
-  bottom: 0;
-  height: 64px;
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
   padding-bottom: env(safe-area-inset-bottom);
   .stats {
     gap: 10px;
@@ -309,8 +312,8 @@ footer {
   }
   .status.error,
   .status.conflict {
-    position: fixed;
-    top: var(--bar);
+    position: absolute;
+    top: 100%;
     left: 0;
     right: 0;
     background: var(--bg);
@@ -329,17 +332,15 @@ footer {
     margin: 0 3px;
   }
   main {
-    width: calc(100% - 64px);
-    padding-top: 24px;
-    padding-bottom: calc(110px + var(--keyboard-inset, 0px));
+    --gutter: max(32px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    padding-block: 24px;
   }
   .sprig {
     width: 80px;
-    right: 0;
+    right: var(--gutter);
     margin-top: -3px;
   }
   footer {
-    bottom: var(--keyboard-inset, 0px);
     height: calc(52px + env(safe-area-inset-bottom));
     border-top: 1px solid var(--border);
   }
@@ -354,6 +355,19 @@ footer {
     svg {
       width: 20px;
     }
+  }
+}
+@media (max-width: 400px) {
+  .level span {
+    display: none;
+  }
+  footer .options button:not(.menu button) {
+    min-width: 35px;
+    height: 38px;
+    padding-inline: 6px;
+  }
+  footer .menu.upwards {
+    right: -64px;
   }
 }
 @media (max-width: 370px) {
@@ -400,10 +414,26 @@ footer {
 @media (min-width: 721px) and (max-width: 940px) {
   .status.error,
   .status.conflict {
-    position: fixed;
+    position: absolute;
     left: 3vw;
-    top: var(--bar);
+    top: 100%;
     background: var(--bg);
     padding: 4px;
+  }
+}
+
+// Keep the title and the first row usable above a landscape keyboard.
+@media (max-height: 360px) {
+  :root {
+    --bar: 44px;
+  }
+  main {
+    padding-block: 10px;
+  }
+  footer {
+    height: calc(44px + env(safe-area-inset-bottom, 0px));
+  }
+  .hints {
+    display: none;
   }
 }

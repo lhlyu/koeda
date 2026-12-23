@@ -6,9 +6,8 @@
   caret-color: var(--accent);
   font-size: 17px;
   line-height: var(--line);
-  scroll-margin-block: 110px;
   ::selection {
-    background: #81bd994d;
+    background: var(--selection);
   }
   h1,
   .zoom > .children > .label {
@@ -41,10 +40,6 @@
     font-size: 14px;
     line-height: 1.7;
     padding-bottom: 6px;
-  }
-  .label,
-  .note {
-    scroll-margin-block: 100px;
   }
   a,
   .accent {
@@ -114,6 +109,9 @@
   .dot {
     touch-action: none;
     cursor: grab;
+    svg {
+      display: none;
+    }
     &::after {
       content: '';
       width: 6px;
@@ -282,7 +280,7 @@
     pointer-events: none;
     z-index: -1;
     inset: 1px -6px 1px -30px;
-    background: color-mix(in srgb, var(--wash) 54%, transparent);
+    background: var(--line-highlight);
     border-radius: 7px;
   }
   .branch:has(.current)::before {
@@ -311,4 +309,21 @@
   .ProseMirror .branch .controls {
     right: -30px;
   }
+}
+
+[data-markers='files'] .branch > .controls {
+  .dot::after {
+    display: none;
+  }
+  .dot svg {
+    display: block;
+    pointer-events: none;
+  }
+  .arrow:not([hidden]) + .dot,
+  .dot:hover {
+    color: var(--accent);
+  }
+}
+[data-markers='files'] .branch.current > .controls .dot {
+  color: var(--accent);
 }

@@ -63,9 +63,10 @@ export function Help({ close }: { close: () => void }) {
         ))}
       </div>
       <p>
-        点击圆点聚焦，拖动圆点调整位置。点击当前行右侧的「…」或右键点击圆点打开节点操作。选中文字可设置格式。按住{' '}
+        点击节点图标聚焦，拖动图标调整位置。点击当前行右侧的「…」或右键点击图标打开节点操作。选中文字可设置格式。按住{' '}
         {mod} 点击链接即可打开。
       </p>
+      <p>在右下角的层级菜单中，可切换圆点或文件夹与文件样式。</p>
       <p>内容仅保存在当前浏览器，清除站点数据后会丢失。可随时导出 Markdown 文件保存正文。</p>
       {import.meta.env.PROD && (
         <p>
@@ -95,11 +96,13 @@ const formats = [
 ] as const
 
 export function Format({ editor, marks }: { editor: Editor; marks: string[] }) {
-  const { view, run } = editor
+  const { view, run, scroller } = editor
   const { from, to } = view.state.selection
   const start = view.coordsAtPos(from)
   const end = view.coordsAtPos(to)
-  const top = scrollY + (start.top < 120 ? end.bottom + 8 : start.top - 50)
+  const bounds = scroller.getBoundingClientRect()
+  const anchor = start.top - bounds.top < 50 ? end.bottom + 8 : start.top - 50
+  const top = scroller.scrollTop + Math.max(0, Math.min(anchor - bounds.top, scroller.clientHeight - 44))
   const left = Math.max(150, Math.min(innerWidth - 150, (start.left + end.right) / 2))
   function apply(name: string) {
     if (name === 'reset') view.dispatch(view.state.tr.removeMark(from, to))

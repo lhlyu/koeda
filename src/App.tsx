@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
   ArrowUp,
@@ -9,6 +9,7 @@ import {
   ChevronUp,
   CircleCheck,
   CircleAlert,
+  Clock3,
   LoaderCircle,
   CopyPlus,
   Download,
@@ -30,13 +31,17 @@ import { redo, undo } from 'prosemirror-history'
 import { createEditor, type Editor } from './editor/editor'
 import { describe, toggleTask } from './editor/commands'
 import { download, importMarkdown, readBackup, type Snapshot } from './editor/files'
+import { followViewport, keepCaretVisible } from './editor/viewport'
 import { openDraft, type SaveStatus } from './storage/draft'
 import { Format, Help, mod, Modal } from './components/Tools'
+import { NodeIcons, NodeStyleOptions, useNodeStyle } from './components/NodeStyle'
+import { ThemeToggle } from './components/ThemeToggle'
 import { Sprig } from './components/Sprig'
 
 type Panel = 'levels' | 'clear' | 'help' | 'import' | 'search' | 'node' | null
 const statusText = {
   saved: '已保存到本地',
+  pending: '待保存',
   saving: '保存中…',
   error: '保存失败，请导出备份',
   conflict: '其他标签页已修改，请先导出备份再刷新',
@@ -44,6 +49,9 @@ const statusText = {
 const levels = ['全部层级', '仅第一级', '前两级', '前三层']
 
 export default function App() {
+  const markers = useNodeStyle()
+  const shell = useRef<HTMLDivElement>(null)
+  const pane = useRef<HTMLElement>(null)
   const mount = useRef<HTMLDivElement>(null)
   const uploader = useRef<HTMLInputElement>(null)
   const instance = useRef<Editor | null>(null)
@@ -57,39 +65,47 @@ export default function App() {
   const [backup, setBackup] = useState<{ data: Snapshot; message: string }>()
   const [dragging, setDragging] = useState(false)
   const editor = instance.current
-  const StatusIcon = status === 'saving' ? LoaderCircle : status === 'saved' ? CircleCheck : CircleAlert
+  const StatusIcon = {
+    pending: Clock3,
+    saving: LoaderCircle,
+    saved: CircleCheck,
+    conflict: CircleAlert,
+    error: CircleAlert,
+  }[status]
 
   function showNodeMenu(x: number, y: number) {
+    const bounds = shell.current!.getBoundingClientRect()
     setPoint({
       left: Math.max(8, Math.min(x, innerWidth - 194)),
-      top: Math.max(8, Math.min(y, innerHeight - 263)),
+      top: Math.max(bounds.top + 8, Math.min(y, bounds.bottom - 263)),
     })
     setPanel('node')
   }
 
+  useLayoutEffect(() => followViewport(shell.current!), [])
+
   useEffect(() => {
+    const scroller = pane.current!
+    let previousHeight = scroller.clientHeight
+    const resize = new ResizeObserver(() => {
+      const height = scroller.clientHeight
+      if (height < previousHeight && instance.current)
+        keepCaretVisible(instance.current.view, scroller, previousHeight)
+      previousHeight = height
+    })
+    resize.observe(scroller)
     let closed = false
     let db: Awaited<ReturnType<typeof openDraft>> | undefined
-    let timer: number | undefined
-    let dirty = false
-    function savePosition() {
-      window.clearTimeout(timer)
-      if (dirty && instance.current && db) {
-        dirty = false
-        db.savePosition(instance.current.position())
-      }
+    let moved = false
+    const onScroll = () => {
+      moved = true
     }
     function leaving() {
-      savePosition()
-      db?.leaving()
+      db?.leaving(moved ? instance.current?.position() : undefined)
+      moved = false
     }
     const hide = () => {
       if (document.hidden) leaving()
-    }
-    const onScroll = () => {
-      window.clearTimeout(timer)
-      dirty = true
-      timer = window.setTimeout(savePosition, 450)
     }
     async function init() {
       try {
@@ -102,16 +118,11 @@ export default function App() {
         setMessage('无法读取本地存储，当前编辑请导出备份')
       }
       if (closed) return
-      const app = createEditor(mount.current!, db?.data, {
-        change(edited, immediate) {
+      const app = createEditor(mount.current!, scroller, db?.data, {
+        change(changed, contentChanged) {
           setInfo(app.info())
-          if (edited) {
-            if (immediate) {
-              window.clearTimeout(timer)
-              dirty = false
-              db?.save(app.snapshot())
-            } else onScroll()
-          }
+          if (contentChanged) db?.edit(app.snapshot)
+          else if (changed) moved = true
         },
         help: () => setPanel('help'),
         search: () => setPanel('search'),
@@ -121,18 +132,20 @@ export default function App() {
       instance.current = app
       setInfo(app.info())
       if (!matchMedia('(pointer: coarse)').matches) app.view.focus()
-      requestAnimationFrame(() => window.scrollTo(0, db?.data?.scroll ?? 0))
+      requestAnimationFrame(() => {
+        if (!closed) scroller.scrollTop = db?.data?.scroll ?? 0
+      })
       window.addEventListener('pagehide', leaving)
-      window.addEventListener('scroll', onScroll)
+      scroller.addEventListener('scroll', onScroll)
       document.addEventListener('visibilitychange', hide)
     }
     void init()
     return () => {
       leaving()
       closed = true
-      window.clearTimeout(timer)
       window.removeEventListener('pagehide', leaving)
-      window.removeEventListener('scroll', onScroll)
+      scroller.removeEventListener('scroll', onScroll)
+      resize.disconnect()
       document.removeEventListener('visibilitychange', hide)
       instance.current?.view.destroy()
       instance.current = null
@@ -154,22 +167,6 @@ export default function App() {
     const timer = window.setTimeout(() => setMessage(''), 3500)
     return () => clearTimeout(timer)
   }, [message])
-
-  useEffect(() => {
-    const viewport = window.visualViewport
-    if (!viewport) return
-    const update = () => {
-      const bottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
-      document.documentElement.style.setProperty('--keyboard-inset', bottom + 'px')
-    }
-    viewport.addEventListener('resize', update)
-    viewport.addEventListener('scroll', update)
-    update()
-    return () => {
-      viewport.removeEventListener('resize', update)
-      viewport.removeEventListener('scroll', update)
-    }
-  }, [])
 
   function close() {
     if (panel === 'search') editor?.search('')
@@ -230,6 +227,7 @@ export default function App() {
 
   return (
     <div
+      ref={shell}
       className="app"
       onDropCapture={(e) => {
         if (!e.dataTransfer.files.length) return
@@ -248,6 +246,7 @@ export default function App() {
         if (!e.relatedTarget) setDragging(false)
       }}
     >
+      <NodeIcons />
       <header>
         <div className="identity">
           <div className="wordmark">
@@ -357,6 +356,11 @@ export default function App() {
         )}
       </header>
       <main
+        ref={pane}
+        data-markers={markers.style}
+        onScroll={() => {
+          if (panel === 'node') setPanel(null)
+        }}
         className={info?.focus ? 'focused' : ''}
         onClick={(e) => {
           if (e.target === e.currentTarget || (e.target as Element).closest('.hints')) editor?.view.focus()
@@ -409,6 +413,7 @@ export default function App() {
             </span>
           </div>
         )}
+        {editor && info?.selected && !panel && <Format editor={editor} marks={info.markNames} />}
       </main>
       <footer>
         <div className="stats">
@@ -432,16 +437,18 @@ export default function App() {
           <div className="anchor">
             <button
               className="level"
-              aria-label="显示层级"
+              aria-label="显示层级与节点样式"
+              title="显示层级与节点样式"
               aria-expanded={panel === 'levels'}
               onClick={() => toggle('levels')}
             >
               <Layers size={17} />
-              {levels[level] ?? '自定义层级'}
+              <span>{levels[level] ?? '自定义层级'}</span>
               <ChevronUp size={14} />
             </button>
             {panel === 'levels' && (
               <div className="popup menu upwards">
+                <div className="option-heading">显示层级</div>
                 {levels.map((label, i) => (
                   <button
                     key={label}
@@ -455,17 +462,25 @@ export default function App() {
                     {level === i && <Check />}
                   </button>
                 ))}
+                <hr />
+                <NodeStyleOptions
+                  style={markers.style}
+                  choose={(value) => {
+                    markers.choose(value)
+                    close()
+                  }}
+                />
               </div>
             )}
           </div>
           <i className="divider" />
-          <button className="keyboard" title="快捷键" onClick={() => setPanel('help')}>
+          <ThemeToggle />
+          <button className="keyboard" aria-label="快捷键" title="快捷键" onClick={() => setPanel('help')}>
             <Keyboard size={19} />
             <span>快捷键</span>
           </button>
         </div>
       </footer>
-      {editor && info?.selected && !panel && <Format editor={editor} marks={info.markNames} />}
       {panel === 'help' && <Help close={close} />}
       {editor && panel === 'node' && (
         <div className="popup menu context" style={point} onClick={close}>

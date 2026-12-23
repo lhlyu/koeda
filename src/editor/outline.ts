@@ -70,7 +70,7 @@ export const repair = new Plugin({
   },
 })
 
-function startDrag(e: PointerEvent, view: EditorView, pos: number, zoom: () => void) {
+function startDrag(e: PointerEvent, view: EditorView, pos: number, scroller: HTMLElement, zoom: () => void) {
   const original = view.state.doc
   const source = view.nodeDOM(pos) as HTMLElement
   const block = range(view.state, pos)!
@@ -85,7 +85,9 @@ function startDrag(e: PointerEvent, view: EditorView, pos: number, zoom: () => v
     dest = open = undefined
     line.remove()
     const y = event.clientY
-    if (y < 56 || y > innerHeight - 56) window.scrollBy(0, y < 56 ? -16 : 16)
+    const bounds = scroller.getBoundingClientRect()
+    if (y < bounds.top + 28) scroller.scrollBy(0, -16)
+    else if (y > bounds.bottom - 28) scroller.scrollBy(0, 16)
     const target = document.elementFromPoint(event.clientX, y)?.closest<HTMLElement>('.branch')
     if (!target || target.classList.contains('zoom')) return
     const label = target.querySelector('.label')!
@@ -135,7 +137,8 @@ export function branchView(
   view: EditorView,
   getPos: () => number | undefined,
   zoom: (id: string) => void,
-  menu: (x: number, y: number) => void
+  menu: (x: number, y: number) => void,
+  scroller: HTMLElement
 ): NodeView {
   const dom = document.createElement('section')
   dom.className = 'branch'
@@ -156,12 +159,22 @@ export function branchView(
   }
   const arrow = button('arrow', '展开或折叠')
   const dot = button('dot', '点击聚焦 · 拖动排序 · 右键操作')
+  const svgNS = 'http://www.w3.org/2000/svg'
+  const icon = document.createElementNS(svgNS, 'svg')
+  icon.setAttribute('aria-hidden', 'true')
+  icon.setAttribute('width', '16')
+  icon.setAttribute('height', '16')
+  const use = document.createElementNS(svgNS, 'use')
+  icon.appendChild(use)
+  dot.appendChild(icon)
   const box = button('task', '切换完成状态')
   dom.append(controls, contentDOM)
   function update(next: Node) {
     if (next.type !== item) return false
     node = next
     arrow.hidden = !hasChildren(next)
+    const marker = arrow.hidden ? 'file' : next.attrs.folded ? 'closed' : 'open'
+    use.setAttribute('href', '#marker-' + marker)
     arrow.setAttribute('aria-expanded', String(!next.attrs.folded))
     box.hidden = next.attrs.done === null
     box.setAttribute('aria-pressed', String(!!next.attrs.done))
@@ -199,7 +212,7 @@ export function branchView(
       const anchor = view.state.selection.$anchor
       const target = pos + (anchor.pos > pos ? 2 : node.firstChild!.nodeSize)
       view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, anchor.pos, target)))
-    } else startDrag(e, view, pos, () => zoom(node.attrs.id))
+    } else startDrag(e, view, pos, scroller, () => zoom(node.attrs.id))
   }
   dot.oncontextmenu = (e) => {
     e.preventDefault()

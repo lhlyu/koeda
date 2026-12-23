@@ -1,0 +1,107 @@
+// Dracula palette — https://github.com/dracula/dracula-theme
+:root[data-theme='dracula'] {
+  color-scheme: dark;
+  --bg: #282a36;
+  --ink: #f8f8f2;
+  --muted: #c4c8dd;
+  --soft: #a4accd;
+  --ghost: #949cbb;
+  --border: #44475a;
+  --hover: #44475a;
+  --accent: #bd93f9;
+  --wash: #413956;
+  --red: #ff5555;
+  --button: #bd93f9;
+  --line-highlight: #44475a;
+  --selection: #44475a;
+  --highlight: #f1fa8c;
+  --success: #50fa7b;
+  --comment: #6272a4;
+  --pink: #ff79c6;
+  --cyan: #8be9fd;
+  --orange: #ffb86c;
+
+  .wordmark img {
+    filter: brightness(0) saturate(100%) invert(72%) sepia(64%) saturate(3032%) hue-rotate(213deg)
+      brightness(108%);
+  }
+  .sprig {
+    color: var(--accent);
+    > g:not(:first-child) > path:first-child {
+      fill: var(--accent);
+    }
+    > g:nth-child(3n) > path:first-child {
+      fill: var(--pink);
+    }
+    > g:nth-child(4n) > path:first-child {
+      fill: var(--comment);
+    }
+  }
+  .status.saved svg {
+    color: var(--success);
+  }
+  .status.pending svg,
+  .status.saving svg {
+    color: var(--accent);
+  }
+  .theme-toggle {
+    color: var(--highlight);
+  }
+  .ProseMirror {
+    a {
+      color: var(--cyan);
+    }
+    .accent {
+      color: var(--pink);
+    }
+    .current .editing::selection,
+    .current .editing ::selection {
+      background: var(--comment);
+    }
+    mark,
+    .match {
+      color: var(--bg);
+      background: var(--highlight);
+    }
+    .match.current-match {
+      color: var(--bg);
+      background: var(--orange);
+      box-shadow: 0 0 0 1px var(--orange);
+    }
+    .task[aria-pressed='true']::before {
+      background: var(--success);
+    }
+    .branch:has(.current)::before {
+      background: var(--comment);
+    }
+  }
+  .popup,
+  dialog {
+    box-shadow: 0 6px 22px #12131c55;
+    background: #303341;
+  }
+  dialog::backdrop {
+    background: #15162099;
+  }
+  button.primary,
+  button.destructive {
+    color: var(--bg);
+    &:hover:not(:disabled) {
+      color: var(--bg);
+      background: #cfaefb;
+    }
+  }
+  button.destructive {
+    background: var(--red);
+    &:hover:not(:disabled) {
+      background: #ff7979;
+    }
+  }
+  .toast {
+    background: var(--border);
+    color: var(--ink);
+  }
+  .toast button {
+    color: var(--cyan);
+  }
+}
