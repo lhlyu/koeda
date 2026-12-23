@@ -12,7 +12,6 @@
   --wash: #413956;
   --red: #ff5555;
   --button: #bd93f9;
-  --line-highlight: #44475a;
   --selection: #44475a;
   --highlight: #f1fa8c;
   --success: #50fa7b;
@@ -54,10 +53,6 @@
     .accent {
       color: var(--pink);
     }
-    .current .editing::selection,
-    .current .editing ::selection {
-      background: var(--comment);
-    }
     mark,
     .match {
       color: var(--bg);
@@ -70,9 +65,6 @@
     }
     .task[aria-pressed='true']::before {
       background: var(--success);
-    }
-    .branch:has(.current)::before {
-      background: var(--comment);
     }
   }
   .popup,

@@ -123,10 +123,8 @@
       cursor: grabbing;
     }
   }
-  &.folded > .controls .dot::after,
-  .dot:hover::after {
-    background: var(--accent);
-    box-shadow: 0 0 0 5px var(--wash);
+  &.folded > .controls .dot::after {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--soft) 15%, transparent);
   }
   .task {
     margin-left: 5px;
@@ -190,11 +188,6 @@
   background: var(--accent);
   height: 2px;
 }
-@media (pointer: coarse) {
-  .branch .arrow {
-    opacity: 1;
-  }
-}
 @media (max-width: 720px) {
   .ProseMirror {
     --indent: 20px;
@@ -208,56 +201,49 @@
   }
 }
 
-// Keep the caret's branch visible without changing text width on focus.
+// The small glyph and the full hit target are independent. Only the
+// immediate branch should reveal an arrow when hovering a nested row.
 .ProseMirror {
-  isolation: isolate;
-  .branch:not(.zoom) > .children > :is(.label, .note) {
-    position: relative;
-    &::after {
-      pointer-events: none;
-    }
-  }
   .branch.folded:not(.zoom) > .children > .label::after {
     content: var(--hidden-count);
     display: inline-block;
     vertical-align: 2px;
-    margin-inline-start: 10px;
-    padding: 0 6px;
-    min-width: 18px;
-    text-align: center;
-    color: var(--accent);
-    background: var(--wash);
+    margin-inline-start: 8px;
+    color: var(--soft);
     font: 500 11px/18px system-ui;
-    border-radius: 6px;
+    pointer-events: none;
     user-select: none;
   }
   .branch.folded:not(.zoom)::before {
     display: none;
   }
   .branch .controls {
+    .arrow,
+    .dot {
+      background: transparent;
+    }
     .arrow {
-      opacity: 0.62;
+      opacity: 0.7;
+      color: var(--soft);
+      transition:
+        opacity 120ms,
+        color 120ms;
       &::before {
         content: '';
-        border: solid currentColor;
-        border-width: 0 1.5px 1.5px 0;
-        width: 6px;
-        height: 6px;
-        transform: rotate(45deg);
-        margin: -3px 0 0;
-        transition: transform 0.15s;
+        width: 8px;
+        height: 5px;
+        background: currentColor;
+        clip-path: polygon(0 0, 100% 0, 50% 100%);
+        transition: transform 120ms;
       }
       &[aria-expanded='false']::before {
-        transform: rotate(-45deg);
-        margin: 0 0 0 -3px;
+        transform: rotate(-90deg);
       }
-    }
-    .arrow:hover,
-    .dot:hover,
-    .row-action:hover {
-      opacity: 1;
-      color: var(--accent);
-      background: var(--wash);
+      &:hover,
+      &:focus-visible {
+        color: var(--ink);
+        opacity: 1;
+      }
     }
     .row-action {
       margin-left: auto;
@@ -265,26 +251,18 @@
       color: var(--soft);
     }
   }
-  .branch.folded > .controls .arrow,
-  .branch.current > .controls .arrow {
-    opacity: 1;
-    color: var(--accent);
+  @media (hover: hover) and (pointer: fine) and (min-width: 721px) {
+    .branch:not(.folded) > .controls .arrow {
+      opacity: 0;
+    }
+    .branch:not(.folded):has(> .children > :is(.label, .note):hover, > .controls:hover) > .controls .arrow,
+    .branch:not(.folded) > .controls .arrow:focus-visible {
+      opacity: 0.8;
+    }
   }
-  .branch.current > .controls .dot::after {
+  &.ProseMirror-focused .branch.current > .controls .dot::after,
+  .branch .controls .dot:hover::after {
     background: var(--accent);
-    box-shadow: 0 0 0 4px var(--wash);
-  }
-  .branch.current:not(.zoom) > .children > .editing:not(:has(> br:only-child))::before {
-    content: '';
-    position: absolute;
-    pointer-events: none;
-    z-index: -1;
-    inset: 1px -6px 1px -30px;
-    background: var(--line-highlight);
-    border-radius: 7px;
-  }
-  .branch:has(.current)::before {
-    background: color-mix(in srgb, var(--accent) 25%, var(--border));
   }
   .branch.moving {
     opacity: 0.45;
@@ -324,6 +302,6 @@
     color: var(--accent);
   }
 }
-[data-markers='files'] .branch.current > .controls .dot {
+[data-markers='files'] .ProseMirror-focused .branch.current > .controls .dot {
   color: var(--accent);
 }

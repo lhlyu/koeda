@@ -14,7 +14,6 @@ export function outlineDecorations(
   const decos: Decoration[] = []
   const { $head, empty } = state.selection
   if (empty && $head.depth >= 2) {
-    decos.push(Decoration.node($head.before(), $head.after(), { class: 'editing' }))
     decos.push(Decoration.node($head.before(-1), $head.after(-1), { class: 'current' }))
   }
   if (chain.length) {
