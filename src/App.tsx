@@ -30,7 +30,8 @@ import {
 import { redo, undo } from 'prosemirror-history'
 import { createEditor, type Editor } from './editor/editor'
 import { describe, toggleTask } from './editor/commands'
-import { download, importMarkdown, readBackup, type Snapshot } from './editor/files'
+import { download, importMarkdown } from './editor/files'
+import type { Snapshot } from './storage/snapshot'
 import { followViewport, keepCaretVisible } from './editor/viewport'
 import { openDraft, type SaveStatus } from './storage/draft'
 import { Format, Help, mod, Modal } from './components/Tools'
@@ -43,8 +44,8 @@ const statusText = {
   saved: '已保存到本地',
   pending: '待保存',
   saving: '保存中…',
-  error: '保存失败，请导出备份',
-  conflict: '其他标签页已修改，请先导出备份再刷新',
+  error: '保存失败，请导出 Markdown',
+  conflict: '其他标签页已修改，请先导出 Markdown再刷新',
 }
 const levels = ['全部层级', '仅第一级', '前两级', '前三层']
 
@@ -110,12 +111,10 @@ export default function App() {
     async function init() {
       try {
         db = await openDraft(setStatus)
-        if (db.data) readBackup(db.data)
-        if (db.recovered) db.save(db.recovered)
       } catch {
         db = undefined
         setStatus('error')
-        setMessage('无法读取本地存储，当前编辑请导出备份')
+        setMessage('无法读取本地存储，当前编辑请导出 Markdown')
       }
       if (closed) return
       const app = createEditor(mount.current!, scroller, db?.data, {
@@ -207,7 +206,7 @@ export default function App() {
     try {
       if (!/\.(md|markdown)$/i.test(file.name)) throw Error()
       const doc = importMarkdown(await file.text())
-      setIncoming({ version: 1, doc: doc.toJSON(), caret: -1, focus: null, scroll: 0 })
+      setIncoming({ doc, caret: -1, focus: null, scroll: 0 })
       setPanel('import')
     } catch {
       setMessage('请选择有效的 Markdown 文件（.md 或 .markdown）')
@@ -222,7 +221,6 @@ export default function App() {
     editor.replace(incoming)
     close()
   }
-  const toggle = (name: Panel) => setPanel(panel === name ? null : name)
 
   return (
     <div
@@ -362,7 +360,7 @@ export default function App() {
             </button>,
             info.controls
           )}
-        <div ref={mount} className={info?.empty ? 'paper blank' : 'paper'} />
+        <div ref={mount} className={info?.empty ? 'blank' : undefined} />
         {info?.empty && !info.focus && (
           <div className="hints">
             <span>
@@ -403,7 +401,7 @@ export default function App() {
               aria-label="显示层级、节点样式与标题"
               title="显示层级、节点样式与标题"
               aria-expanded={panel === 'levels'}
-              onClick={() => toggle('levels')}
+              onClick={() => setPanel(panel === 'levels' ? null : 'levels')}
             >
               <Layers size={17} />
               <span>{levels[level] ?? '自定义层级'}</span>

@@ -17,7 +17,7 @@ import {
   toggleTask,
 } from '../src/editor/commands'
 import { blank, findItem, isBlank, note, rows, stats } from '../src/editor/schema'
-import { importMarkdown, readBackup, serialize } from '../src/editor/files'
+import { importMarkdown, serialize } from '../src/editor/files'
 import { outlineDecorations, repair } from '../src/editor/outline'
 
 function fixture(text = '') {
@@ -154,17 +154,8 @@ suite('local files', () => {
     const e = fixture('# 计划\n\n- 出发\n  - [x] **订票**\n    > 周三')
     expect(serialize(fold(e.s, e.doc.firstChild!.nodeSize).doc.children)).toBe(e.md)
   })
-  test('local snapshot keeps folded and rich content', () => {
-    const e = fixture('a\n  - *b*')
-    const doc = fold(e.s, 2).doc
-    const snapshot = { version: 1 as const, doc: doc.toJSON(), caret: 4, scroll: 0, focus: null }
-    expect(readBackup(snapshot).eq(doc)).toBeTrue()
-    snapshot.doc.content[1].attrs.id = ''
-    expect(() => readBackup(snapshot)).toThrow()
-  })
-  test('invalid or empty file rejected', () => {
+  test('empty Markdown file rejected', () => {
     expect(() => importMarkdown(' ')).toThrow()
-    expect(() => readBackup(JSON.parse('{"version":1,"doc":{"type":"title"}}'))).toThrow()
   })
   test('long outlines preserve structure and text', () => {
     const lines = Array.from({ length: 2000 }, (_, i) => '- section ' + i + '\n  - example').join('\n')
@@ -274,4 +265,12 @@ test('backspace at the first visible row never enters a hidden heading', () => {
   expect(e.s.selection.from).toBe(start)
   e.type('新')
   expect(e.md).toBe('# 标题\n\n- 新正文')
+})
+
+test('nested zoom marks only the active branch and its ancestor chain', () => {
+  const e = fixture('parent\n  child\n    leaf\nsibling')
+  const branches = rows(e.doc, null)
+  e.at(2)
+  const markers = outlineDecorations(e.s, branches[1].node.attrs.id).find()
+  expect(markers.map((d) => d.from).sort((a, b) => a - b)).toEqual(branches.slice(0, 3).map((b) => b.pos))
 })

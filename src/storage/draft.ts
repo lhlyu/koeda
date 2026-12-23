@@ -1,12 +1,12 @@
 import { uid } from '../id'
 import { createAutosave } from './autosave'
-import type { Snapshot } from '../editor/files'
+import { decodeSnapshot, encodeSnapshot, type Snapshot, type StoredSnapshot, type Position } from './snapshot'
 
 export type SaveStatus = 'pending' | 'saving' | 'saved' | 'error' | 'conflict'
 type Revision = number | string
 interface Draft {
   revision: Revision
-  data: Snapshot
+  data: StoredSnapshot
 }
 interface Pending extends Draft {
   base: Revision
@@ -14,7 +14,7 @@ interface Pending extends Draft {
 }
 const journal = 'koeda:pending'
 const positionKey = 'koeda:position'
-type Position = Omit<Snapshot, 'doc'>
+const store = 'drafts'
 
 function restorePosition(draft?: Draft) {
   if (!draft) return
@@ -34,8 +34,6 @@ function restorePosition(draft?: Draft) {
   }
   return draft.data
 }
-
-const store = 'drafts'
 
 function database() {
   return new Promise<IDBDatabase>((resolve, reject) => {
@@ -58,7 +56,7 @@ function readJournal(): Pending | null {
 // Only replay our own successor, never a draft based on a different tab's revision.
 export function recover(revision: Revision, pending: Pending | null) {
   if (!pending || pending.revision === revision) return
-  if (pending.base === revision || pending.inFlight === revision) return pending.data
+  return pending.base === revision || pending.inFlight === revision ? pending.data : undefined
 }
 
 export async function openDraft(report: (status: SaveStatus) => void) {
@@ -73,10 +71,11 @@ export async function openDraft(report: (status: SaveStatus) => void) {
   let pending: Draft | null = null
   let writing: Revision | undefined
   let conflict = false
-  const initial = recovered ?? restorePosition(existing)
+  const stored = recovered ?? restorePosition(existing)
+  const initial = stored && decodeSnapshot(stored)
   let read: (() => Snapshot) | undefined
   const autosave = createAutosave(() => {
-    if (!conflict && read) save(read())
+    if (!conflict && read) save(encodeSnapshot(read()))
     read = undefined
   })
 
@@ -141,17 +140,16 @@ export async function openDraft(report: (status: SaveStatus) => void) {
     }
   }
 
-  function save(value: Snapshot) {
+  function save(value: StoredSnapshot) {
     if (conflict) return
     pending = { data: value, revision: uid() }
     report('saving')
     flush()
   }
 
+  if (recovered) save(recovered)
   return {
     data: initial,
-    recovered,
-    save,
     edit(snapshot: () => Snapshot) {
       if (conflict) return
       read = snapshot

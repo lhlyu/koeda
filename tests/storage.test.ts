@@ -2,6 +2,9 @@ import { createAutosave } from '../src/storage/autosave'
 import { test, expect } from 'bun:test'
 import { recover } from '../src/storage/draft'
 import { blank } from '../src/editor/schema'
+import { importMarkdown } from '../src/editor/files'
+import { decodeSnapshot, encodeSnapshot } from '../src/storage/snapshot'
+
 const data = { version: 1 as const, doc: blank().toJSON(), scroll: 0, caret: 4, focus: null }
 const pending = { revision: 'latest', data, base: 'old', inFlight: 'first-character' }
 
@@ -80,4 +83,24 @@ test('visibility change followed by pagehide flushes pending work just once', ()
   autosave.flush()
   tick(10000)
   expect(writes).toEqual([1])
+})
+
+test('version 1 drafts retain formatting, folding and position after reload', () => {
+  const doc = importMarkdown('# 标题\n- 目录\n  - [x] **完成**\n    > 详情')
+  const saved = { version: 1 as const, doc: doc.toJSON(), caret: 6, scroll: 42, focus: doc.child(1).attrs.id }
+  saved.doc.content[1].attrs.folded = true
+  const restored = decodeSnapshot(saved)
+  expect(restored.doc.child(1).attrs.folded).toBeTrue()
+  expect(restored.doc.child(1).child(1).attrs.done).toBeTrue()
+  expect(encodeSnapshot(restored)).toEqual(saved)
+})
+
+test('draft loading rejects invalid positions, document types and duplicate node IDs', () => {
+  expect(() => decodeSnapshot({ ...data, scroll: NaN })).toThrow()
+  expect(() => decodeSnapshot({ ...data, doc: { type: 'title' } })).toThrow()
+  const invalid = importMarkdown('one\ntwo').toJSON()
+  invalid.content[2].attrs.id = invalid.content[1].attrs.id
+  expect(() => decodeSnapshot({ ...data, doc: invalid })).toThrow()
+  invalid.content[2].attrs.id = ''
+  expect(() => decodeSnapshot({ ...data, doc: invalid })).toThrow()
 })

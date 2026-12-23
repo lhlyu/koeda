@@ -1,33 +1,6 @@
 import type { Node, Mark } from 'prosemirror-model'
-import { entry, inline, item, label, note, schema, title, uid } from './schema'
-
-export interface Snapshot {
-  version: 1
-  doc: ReturnType<Node['toJSON']>
-  focus: string | null
-  caret: number
-  scroll: number
-}
-
-export function readBackup(value: Snapshot) {
-  if (value?.version !== 1) throw Error('不支持的备份版本')
-  const doc = schema.nodeFromJSON(value.doc)
-  if (
-    !Number.isFinite(value.scroll) ||
-    !Number.isInteger(value.caret) ||
-    (value.focus !== null && typeof value.focus !== 'string')
-  )
-    throw Error('备份位置有误')
-  if (doc.type !== schema.topNodeType) throw Error('文档格式有误')
-  doc.check()
-  const ids = new Set<string>()
-  doc.descendants((n) => {
-    if (n.type !== item) return
-    if (!n.attrs.id || ids.has(n.attrs.id)) throw Error('节点标识有误')
-    ids.add(n.attrs.id)
-  })
-  return doc
-}
+import { uid } from '../id'
+import { entry, inline, item, label, note, schema, title } from './schema'
 
 function escapeText(text: string) {
   // A literal [x], link or emphasis marker must not turn into formatting after export.

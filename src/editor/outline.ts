@@ -1,37 +1,34 @@
-import { type Node } from 'prosemirror-model'
+import type { Node } from 'prosemirror-model'
 import { Plugin, TextSelection, type EditorState } from 'prosemirror-state'
 import { Decoration, DecorationSet, type EditorView, type NodeView } from 'prosemirror-view'
-import { item, hasChildren, path, uid } from './schema'
+import { uid } from '../id'
+import { item, hasChildren, findItem } from './schema'
 import { cursor, move, range } from './commands'
 import { toggleBranch } from './folding'
 
 export function outlineDecorations(state: EditorState, focus: string | null) {
-  const chain = path(state.doc, focus)
+  const root = findItem(state.doc, focus)
   const decos: Decoration[] = []
   const { $head, empty } = state.selection
   if (empty && $head.depth >= 2) {
     decos.push(Decoration.node($head.before(-1), $head.after(-1), { class: 'current' }))
   }
-  if (chain.length) {
-    let i = 0
-    state.doc.descendants((node, pos) => {
-      if (i >= chain.length) return false
-      if (node === chain[i]) {
-        i++
-        decos.push(
-          Decoration.node(pos, pos + node.nodeSize, { class: i === chain.length ? 'zoom' : 'ancestor' })
-        )
-        return i < chain.length
-      }
-      return false
-    })
+  if (root) {
+    const point = state.doc.resolve(root.pos + 1)
+    for (let depth = 1; depth <= point.depth; depth++) {
+      decos.push(
+        Decoration.node(point.before(depth), point.after(depth), {
+          class: depth === point.depth ? 'zoom' : 'ancestor',
+        })
+      )
+    }
   }
   return DecorationSet.create(state.doc, decos)
 }
 
 export const repair = new Plugin({
   appendTransaction(trs, _, state) {
-    if (!trs.some((tr) => tr.docChanged)) return
+    if (!trs.some((tr) => tr.docChanged)) return null
     const tr = state.tr
     const ids = new Set<string>()
     state.doc.descendants((n, pos) => {
@@ -39,8 +36,9 @@ export const repair = new Plugin({
       if (!n.attrs.id || ids.has(n.attrs.id)) tr.setNodeAttribute(pos, 'id', uid())
       ids.add(n.attrs.id)
       if (n.attrs.folded && !hasChildren(n)) tr.setNodeAttribute(pos, 'folded', false)
+      return true
     })
-    if (tr.docChanged) return tr
+    return tr.docChanged ? tr : null
   },
 })
 
@@ -165,6 +163,7 @@ export function branchView(
       next.descendants((child) => {
         if (child.type !== item) return false
         hidden++
+        return true
       })
       dom.style.setProperty('--hidden-count', '"' + hidden + '"')
       arrow.title = '展开 ' + hidden + ' 个子节点'

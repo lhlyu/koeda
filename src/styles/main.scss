@@ -41,14 +41,11 @@ svg {
   flex-shrink: 0;
   stroke-width: 1.8;
 }
-button,
-input {
+button {
   font: inherit;
   color: inherit;
   background: none;
   border: 0;
-}
-button {
   height: 34px;
   min-width: 34px;
   padding: 0 8px;
@@ -66,7 +63,7 @@ button {
     background 0.14s;
   user-select: none;
   &:hover:not(:disabled),
-  &[aria-expanded='true']:not(.primary, .arrow) {
+  &[aria-expanded='true']:not(.arrow) {
     background: var(--hover);
     color: var(--ink);
   }

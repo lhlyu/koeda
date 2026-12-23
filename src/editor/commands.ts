@@ -1,18 +1,7 @@
 import { TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state'
-import type { Node } from 'prosemirror-model'
-import {
-  Fragment,
-  entry,
-  findItem,
-  freshCopy,
-  hasChildren,
-  item,
-  label,
-  note,
-  rows,
-  title,
-  uid,
-} from './schema'
+import { Fragment, type Node } from 'prosemirror-model'
+import { uid } from '../id'
+import { entry, findItem, freshCopy, hasChildren, item, label, note, rows, title } from './schema'
 
 export function cursor(tr: Transaction, pos: number, end = pos) {
   return tr.setSelection(TextSelection.create(tr.doc, pos, end)).scrollIntoView()

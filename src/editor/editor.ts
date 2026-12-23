@@ -35,7 +35,8 @@ import {
   type Direction,
 } from './commands'
 import { toggleBranch } from './folding'
-import { importMarkdown, parseLines, readBackup, serialize, type Snapshot } from './files'
+import { importMarkdown, parseLines, serialize } from './files'
+import type { Position, Snapshot } from '../storage/snapshot'
 import { branchView, outlineDecorations, repair } from './outline'
 
 const titlePreference = 'koeda:show-title'
@@ -199,7 +200,7 @@ export function createEditor(
     },
   })
   function makeState(data?: Snapshot) {
-    const doc = data ? readBackup(data) : blank()
+    const doc = data?.doc ?? blank()
     const root = findItem(doc, data?.focus ?? null)
     focus = root?.node.attrs.id ?? null
     const pos = data?.caret ?? -1
@@ -295,41 +296,30 @@ export function createEditor(
         if (!text) return false
         event.preventDefault()
         const { state } = view
-        if (
-          showTitle &&
-          !focus &&
-          (state.selection === wholeSelection || isBlank(state.doc)) &&
-          /^#\s/.test(text)
-        ) {
-          try {
+        const whole = state.selection === wholeSelection && !state.selection.empty
+        const withTitle = showTitle && !focus && (whole || isBlank(state.doc)) && /^#\s/.test(text)
+        try {
+          if (withTitle) {
             const doc = importMarkdown(text)
             const tr = state.tr.replaceWith(0, state.doc.content.size, doc.content)
             view.dispatch(cursor(tr, doc.firstChild!.nodeSize + 2))
-          } catch {
-            callbacks.error('无法解析粘贴内容，请检查缩进层级')
+            return true
           }
-          return true
-        }
-        if (state.selection === wholeSelection && !state.selection.empty) {
-          try {
+          if (whole) {
             const nodes = parseLines(text)
             if (nodes.length) view.dispatch(replaceView(state, focus, nodes, showTitle))
-          } catch {
-            callbacks.error('无法解析粘贴内容，请检查缩进层级')
+            return true
           }
-          return true
-        }
-        const tr = state.tr.deleteSelection()
-        const { $from } = tr.selection
-        if (
-          $from.parent.type === note ||
-          ($from.parent.type === title && !text.includes('\n')) ||
-          (!text.includes('\n') && !/^([-*+] |#{1,6} |\d+\. )/.test(text))
-        ) {
-          view.dispatch(tr.insertText(text).scrollIntoView())
-          return true
-        }
-        try {
+          const tr = state.tr.deleteSelection()
+          const { $from } = tr.selection
+          if (
+            $from.parent.type === note ||
+            ($from.parent.type === title && !text.includes('\n')) ||
+            (!text.includes('\n') && !/^([-*+] |#{1,6} |\d+\. )/.test(text))
+          ) {
+            view.dispatch(tr.insertText(text).scrollIntoView())
+            return true
+          }
           const nodes = parseLines(text)
           if (!nodes.length) return true
           let pos = $from.depth < 2 ? tr.doc.firstChild!.nodeSize : $from.after(-1)
@@ -354,16 +344,15 @@ export function createEditor(
     },
   })
 
-  function position(): Omit<Snapshot, 'doc'> {
+  function position(): Position {
     return {
-      version: 1,
       caret: view.state.selection.head,
       focus,
       scroll: scroller.scrollTop,
     }
   }
   function snapshot(): Snapshot {
-    return { ...position(), doc: view.state.doc.toJSON() }
+    return { ...position(), doc: view.state.doc }
   }
   let counted = view.state.doc
   let totals = stats(counted)

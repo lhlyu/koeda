@@ -1,5 +1,5 @@
 import { uid } from '../id'
-import { Fragment, Schema, type Node } from 'prosemirror-model'
+import { Schema, type Node } from 'prosemirror-model'
 
 export const schema = new Schema({
   nodes: {
@@ -43,7 +43,6 @@ export function safeLink(value: string) {
 }
 
 export const { item, title, label, note } = schema.nodes
-export { uid }
 export const inline = (value: string) => (value ? schema.text(value) : null)
 export const entry = (text = '') => item.create({ id: uid() }, label.create(null, inline(text)))
 export const blank = () => schema.node('doc', null, [title.create(), entry()])
@@ -60,6 +59,7 @@ export function findItem(doc: Node, id: string | null) {
   doc.descendants((node, pos) => {
     if (found || node.type !== item) return false
     if (node.attrs.id === id) found = { pos, node }
+    return !found
   })
   return found as { pos: number; node: Node } | null
 }
@@ -102,10 +102,7 @@ export function isBlank(doc: Node) {
   return (
     doc.childCount === 2 &&
     !doc.textContent &&
-    !hasChildren(doc.lastChild!) &&
     doc.lastChild!.childCount === 1 &&
     doc.lastChild!.attrs.done === null
   )
 }
-
-export { Fragment }
