@@ -1,3 +1,4 @@
+import { metrics } from './metrics'
 import { uid } from '../id'
 import { Schema, type Node } from 'prosemirror-model'
 
@@ -53,15 +54,21 @@ export function freshCopy(node: Node): Node {
   return item.create({ ...node.attrs, id: uid() }, node.children.map(freshCopy))
 }
 
-export function findItem(doc: Node, id: string | null) {
+type Row = { pos: number; node: Node }
+const lastLookup = new WeakMap<Node, { id: string; row: Row | null }>()
+
+export function findItem(doc: Node, id: string | null): Row | null {
   if (!id) return null
-  let found: { pos: number; node: Node } | null = null
+  const cached = lastLookup.get(doc)
+  if (cached?.id === id) return cached.row
+  let row: Row | null = null
   doc.descendants((node, pos) => {
-    if (found || node.type !== item) return false
-    if (node.attrs.id === id) found = { pos, node }
-    return !found
+    if (row || node.type !== item) return false
+    if (node.attrs.id === id) row = { pos, node }
+    return !row
   })
-  return found as { pos: number; node: Node } | null
+  lastLookup.set(doc, { id, row })
+  return row
 }
 
 export function path(doc: Node, id: string | null) {
@@ -89,20 +96,15 @@ export function rows(doc: Node, focus: string | null) {
 }
 
 export function stats(doc: Node) {
-  let count = 0,
-    chars = 0
-  doc.descendants((node) => {
-    if (node.type === item) count++
-    if (node.isText) chars += Array.from(node.text!.replace(/\s/g, '')).length
-  })
+  const { count, chars } = metrics(doc)
   return { count, chars }
 }
 
 export function isBlank(doc: Node) {
   return (
     doc.childCount === 2 &&
-    !doc.textContent &&
     doc.lastChild!.childCount === 1 &&
+    !doc.textContent &&
     doc.lastChild!.attrs.done === null
   )
 }

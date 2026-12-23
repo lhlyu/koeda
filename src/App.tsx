@@ -87,11 +87,19 @@ export default function App() {
 
   useEffect(() => {
     const scroller = pane.current!
+    let previousWidth = scroller.clientWidth
     let previousHeight = scroller.clientHeight
+    let atBottom = false
     const resize = new ResizeObserver(() => {
       const height = scroller.clientHeight
-      if (height < previousHeight && instance.current)
+      if (scroller.clientWidth !== previousWidth) {
+        instance.current?.resetLayout()
+        // Rewrapping thousands of lines can otherwise leave the last row far below the cursor.
+        if (atBottom) scroller.scrollTop = scroller.scrollHeight
+      } else if (height < previousHeight && instance.current) {
         keepCaretVisible(instance.current.view, scroller, previousHeight)
+      }
+      previousWidth = scroller.clientWidth
       previousHeight = height
     })
     resize.observe(scroller)
@@ -99,6 +107,10 @@ export default function App() {
     let db: Awaited<ReturnType<typeof openDraft>> | undefined
     let moved = false
     const onScroll = () => {
+      if (scroller.clientWidth === previousWidth) {
+        atBottom =
+          scroller.scrollTop > 0 && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 2
+      }
       moved = true
     }
     function leaving() {

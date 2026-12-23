@@ -4,6 +4,7 @@ main[data-hide-title] .ProseMirror > h1 {
 
 .ProseMirror {
   --indent: 30px;
+  --controls-right: 34px;
   --line: 36px;
   outline: none;
   color: var(--ink);
@@ -66,7 +67,7 @@ main[data-hide-title] .ProseMirror > h1 {
   .branch {
     margin-left: calc(var(--indent) - 25px);
   }
-  &:has(> .children > .branch)::before {
+  &.has-children::before {
     content: '';
     position: absolute;
     width: 1px;
@@ -92,7 +93,7 @@ main[data-hide-title] .ProseMirror > h1 {
     height: var(--line);
     left: -22px;
     z-index: 1;
-    right: -34px;
+    right: calc(-1 * var(--controls-right));
     pointer-events: none;
     user-select: none;
     button {
@@ -105,9 +106,8 @@ main[data-hide-title] .ProseMirror > h1 {
       color: var(--soft);
     }
   }
-  .arrow[hidden] {
-    display: flex !important;
-    visibility: hidden;
+  &:not(.has-children) > .controls {
+    left: -2px;
   }
   .dot {
     touch-action: none;
@@ -185,6 +185,8 @@ main[data-hide-title] .ProseMirror > h1 {
   }
 }
 .drop-line {
+  left: 0;
+  top: 0;
   position: fixed;
   z-index: 20;
   pointer-events: none;
@@ -194,6 +196,7 @@ main[data-hide-title] .ProseMirror > h1 {
 @media (max-width: 720px) {
   .ProseMirror {
     --indent: 20px;
+    --controls-right: 30px;
     font-size: 16px;
     h1,
     .zoom > .children > .label {
@@ -276,7 +279,7 @@ main[data-hide-title] .ProseMirror > h1 {
     }
   }
   @media (hover: hover) and (pointer: fine) and (min-width: 721px) {
-    .branch > .controls .arrow:not([hidden]) {
+    .branch > .controls .arrow {
       visibility: visible;
       pointer-events: auto;
     }
@@ -305,11 +308,6 @@ main[data-hide-title] .ProseMirror > h1 {
   border-radius: 50%;
   border: 2px solid var(--accent);
   transform: translate(-50%, -40%);
-}
-@media (max-width: 720px) {
-  .ProseMirror .branch .controls {
-    right: -30px;
-  }
 }
 
 [data-markers='files'] .branch > .controls {
@@ -343,5 +341,42 @@ main:has(.fold-transition) {
   }
   .touch-tip {
     display: block;
+  }
+}
+
+// Keep the outdented controls inside the paint containment box.
+@mixin defer-group($height) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: $height;
+  padding-inline: 30px var(--controls-right);
+  margin-inline: -30px calc(-1 * var(--controls-right));
+}
+
+// Keep all text in the editable tree. Wrap-prone groups require a measured
+// height. Only single-line groups use the cheaper row-count calculation.
+@supports (content-visibility: auto) {
+  .ProseMirror[data-large='true'] .branch.has-children[data-fit],
+  .ProseMirror[data-wide='true'],
+  .branch.wide > .children {
+    container-type: inline-size;
+  }
+
+  .ProseMirror .branch.measured:not(.folded, .zoom, .ancestor, .current, .fold-transition) > .children {
+    @include defer-group(var(--measured-height));
+  }
+
+  @each $size in 12, 24, 36 {
+    @container (min-width: #{$size}em) {
+      .ProseMirror[data-large='true']
+        .has-children[data-fit='#{$size}']:not(.folded, .zoom, .ancestor, .current, .fold-transition)
+        > .children {
+        @include defer-group(calc(var(--row-count) * var(--line)));
+      }
+      :is(.ProseMirror[data-wide='true'], .branch.wide > .children)
+        > [data-fit='#{$size}']:not(.has-children, .current, .zoom, .ancestor) {
+        content-visibility: auto;
+        contain-intrinsic-block-size: var(--line);
+      }
+    }
   }
 }

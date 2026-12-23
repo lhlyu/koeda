@@ -1,10 +1,45 @@
+import { metrics } from './metrics'
 import { TextSelection, type Command, type EditorState, type Transaction } from 'prosemirror-state'
-import { Fragment, type Node } from 'prosemirror-model'
+import { Fragment, type Node, type ResolvedPos } from 'prosemirror-model'
+import { closeHistory } from 'prosemirror-history'
 import { uid } from '../id'
 import { entry, findItem, freshCopy, hasChildren, item, label, note, rows, title } from './schema'
 
 export function cursor(tr: Transaction, pos: number, end = pos) {
   return tr.setSelection(TextSelection.create(tr.doc, pos, end)).scrollIntoView()
+}
+
+// Follow the cursor path instead of rebuilding a list of every visible line.
+export function adjacentText(
+  point: ResolvedPos,
+  direction: 'up' | 'down',
+  focus: string | null,
+  showTitle: boolean
+) {
+  const down = direction === 'down'
+  for (let depth = point.depth - 1; depth >= 0; depth--) {
+    const parent = point.node(depth)
+    const activeRoot = parent.type === item && parent.attrs.id === focus
+    let next = parent.maybeChild(point.index(depth) + (down ? 1 : -1))
+    if (next && !(next.type === item && parent.attrs.folded && !activeRoot)) {
+      if (next.type === title && !showTitle) return null
+      let pos = down ? point.after(depth + 1) : point.before(depth + 1) - next.nodeSize
+      while (next.type === item) {
+        if (down || next.attrs.folded) {
+          const useNote = !down && next.children[1]?.type === note
+          pos += 1 + (useNote ? next.firstChild!.nodeSize : 0)
+          next = next.child(useNote ? 1 : 0)
+        } else {
+          const last: Node = next.lastChild!
+          pos += next.nodeSize - last.nodeSize - 1
+          next = last
+        }
+      }
+      return pos + 1 + Math.min(next.content.size, point.parentOffset)
+    }
+    if (activeRoot) break
+  }
+  return null
 }
 
 export function current(state: EditorState) {
@@ -20,11 +55,13 @@ export function range(state: EditorState, pos?: number) {
   let start = pos ?? $from.before(-1)
   let end = start + state.doc.nodeAt(start)!.nodeSize
   if (
+    !state.selection.empty &&
     $from.depth >= 2 &&
     $from.depth === $to.depth &&
     $from.node(-2) === $to.node(-2) &&
     start >= $from.before(-1) &&
-    start < $to.after(-1)
+    start < $to.after(-1) &&
+    state.doc.resolve(start).parent === $from.node(-2)
   ) {
     start = $from.before(-1)
     end = $to.after(-1)
@@ -40,7 +77,7 @@ export function move(
 ) {
   const { start, end, content } = block
   if (target >= start && target <= end) return null
-  const tr = state.tr
+  const tr = closeHistory(state.tr)
   if (open !== undefined) tr.setNodeAttribute(open, 'folded', false)
   tr.delete(start, end)
   const dest = tr.mapping.map(target)
@@ -206,7 +243,7 @@ export const toggleTask: Command = (state, dispatch) => {
 
 export function fold(state: EditorState, pos: number) {
   const node = state.doc.nodeAt(pos)!
-  const tr = state.tr.setNodeAttribute(pos, 'folded', !node.attrs.folded)
+  const tr = state.tr.setNodeAttribute(pos, 'folded', !node.attrs.folded).setMeta('koeda:fold', true)
   const firstChild =
     pos + 1 + node.firstChild!.nodeSize + (node.children[1]?.type === note ? node.child(1).nodeSize : 0)
   if (!node.attrs.folded && state.selection.to > firstChild && state.selection.from < pos + node.nodeSize)
@@ -214,18 +251,34 @@ export function fold(state: EditorState, pos: number) {
   return tr
 }
 
+// Level changes preserve all positions and IDs. Build each affected parent
+// once instead of applying a separate tree replacement per folding marker.
 export function levels(state: EditorState, focus: string | null, depth: number) {
   const root = findItem(state.doc, focus)
   const tr = state.tr
-  function walk(node: Node, start: number, level: number) {
-    node.forEach((n, off) => {
-      if (n.type !== item || !hasChildren(n)) return
-      const folded = !!depth && level >= depth
-      if (n.attrs.folded !== folded) tr.setNodeAttribute(start + off, 'folded', folded)
-      walk(n, start + off + 1, level + 1)
+  function rewrite(parent: Node, level: number): Node {
+    let children: Node[] | undefined
+    parent.forEach((child, _, i) => {
+      if (child.type !== item || !hasChildren(child)) return
+      const folded = depth > 0 && level >= depth
+      let next = rewrite(child, level + 1)
+      if (folded !== child.attrs.folded) {
+        next = item.create({ ...child.attrs, folded }, next.content, child.marks)
+      }
+      if (next === child) return
+      children ??= parent.children.slice()
+      children[i] = next
     })
+    return children ? parent.copy(Fragment.fromArray(children)) : parent
   }
-  walk(root?.node ?? state.doc, root ? root.pos + 1 : 0, 1)
+  const parent = root?.node ?? state.doc
+  const updated = rewrite(parent, 1)
+  if (updated === parent) return tr
+  closeHistory(tr)
+  const from = root ? root.pos + 1 : 0
+  tr.replaceWith(from, from + parent.content.size, updated.content)
+  tr.setSelection(state.selection.getBookmark().resolve(tr.doc))
+  tr.setMeta('koeda:fold', true)
   const start = root ? tr.doc.resolve(root.pos + 1).depth + 1 : 1
   for (const point of [tr.selection.$from, tr.selection.$to]) {
     for (let i = start; i < point.depth - 1; i++) {
@@ -278,20 +331,6 @@ export const deleteForward: Command = (state, dispatch) => {
 
 export function visibleLevel(doc: Node, focus: string | null) {
   const root = findItem(doc, focus)
-  let limit = 0
-  let expanded = 0
-  function visit(parent: Node, depth: number) {
-    for (const node of parent.children) {
-      if (node.type !== item || !hasChildren(node)) continue
-      if (node.attrs.folded) {
-        if (!limit) limit = depth
-        if (limit !== depth) limit = -1
-      } else {
-        expanded = Math.max(expanded, depth)
-        visit(node, depth + 1)
-      }
-    }
-  }
-  visit(root?.node ?? doc, 1)
+  const { limit, expanded } = metrics(root?.node ?? doc)
   return limit && (limit <= expanded || limit > 3) ? -1 : limit
 }

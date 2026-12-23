@@ -1,3 +1,4 @@
+import { createLayoutCache } from './layout'
 import { EditorState, TextSelection, type Command, type Selection } from 'prosemirror-state'
 import { EditorView } from 'prosemirror-view'
 import { history, redo, redoDepth, undo, undoDepth } from 'prosemirror-history'
@@ -18,6 +19,7 @@ import {
   title,
 } from './schema'
 import {
+  adjacentText,
   backspace,
   current,
   cursor,
@@ -34,6 +36,7 @@ import {
   toggleTask,
   type Direction,
 } from './commands'
+import { largeOutline, wideList, metrics } from './metrics'
 import { toggleBranch } from './folding'
 import { importMarkdown, parseLines, serialize } from './files'
 import type { Position, Snapshot } from '../storage/snapshot'
@@ -62,6 +65,7 @@ export function createEditor(
   initial: Snapshot | undefined,
   callbacks: Callbacks
 ) {
+  const layout = createLayoutCache()
   let focus: string | null = null
   let showTitle = readTitlePreference()
   function toggleTitle() {
@@ -82,6 +86,7 @@ export function createEditor(
     return command(view.state, view.dispatch, view)
   }
   function zoom(id: string | null) {
+    layout.clear(container)
     const prev = path(view.state.doc, focus)
     const pos = findItem(view.state.doc, id)?.pos
     focus = pos === undefined ? null : id
@@ -110,7 +115,17 @@ export function createEditor(
     return true
   }
   const selectLevels = (level: number) => {
-    view.dispatch(levels(view.state, focus, level))
+    const tr = levels(view.state, focus, level)
+    if (tr.docChanged) {
+      // A large expansion above the caret can move it thousands of rows.
+      // Preserve its screen position only when it was visible before the change.
+      const bounds = scroller.getBoundingClientRect()
+      const before = view.coordsAtPos(view.state.selection.head)
+      const visible = before.bottom > bounds.top && before.top < bounds.bottom
+      if (level && !focus) layout.capture(view)
+      view.dispatch(tr)
+      if (visible) scroller.scrollTop += view.coordsAtPos(view.state.selection.head).top - before.top
+    }
     view.focus()
     return true
   }
@@ -122,17 +137,8 @@ export function createEditor(
     (direction: 'up' | 'down'): Command =>
     (state, dispatch, view) => {
       if (!view || !state.selection.empty || !view.endOfTextblock(direction)) return false
-      const positions: { pos: number; length: number }[] = []
-      if (!focus && showTitle) positions.push({ pos: 1, length: state.doc.firstChild!.content.size })
-      for (const { node, pos } of rows(state.doc, focus)) {
-        positions.push({ pos: pos + 2, length: node.firstChild!.content.size })
-        if (node.children[1]?.type === note)
-          positions.push({ pos: pos + 2 + node.firstChild!.nodeSize, length: node.child(1).content.size })
-      }
-      const current = positions.findIndex((p) => p.pos === state.selection.$from.start())
-      const next = positions[current + (direction === 'up' ? -1 : 1)]
-      if (next)
-        dispatch?.(cursor(state.tr, next.pos + Math.min(next.length, state.selection.$from.parentOffset)))
+      const next = adjacentText(state.selection.$from, direction, focus, showTitle)
+      if (next !== null) dispatch?.(cursor(state.tr, next))
       return true
     }
   // Keep the exact boundaries for copying the entire focused subtree,
@@ -243,15 +249,19 @@ export function createEditor(
 
   const view: EditorView = new EditorView(container, {
     state: makeState(initial),
-    attributes: {
+    attributes: (state) => ({
+      'data-large': String(metrics(state.doc).count >= largeOutline),
+      'data-wide': String(state.doc.childCount > wideList),
       'aria-label': '大纲编辑器',
       role: 'textbox',
       'aria-multiline': 'true',
       spellcheck: 'false',
-    },
+    }),
     scrollThreshold: { top: 8, bottom: 8, left: 0, right: 0 },
     scrollMargin: { top: 18, bottom: 18, left: 0, right: 0 },
-    nodeViews: { item: (node, view, pos) => branchView(node, view, pos, zoom, callbacks.menu, scroller) },
+    nodeViews: {
+      item: (node, view, pos) => branchView(node, view, pos, zoom, callbacks.menu, scroller, layout),
+    },
     decorations: (state) => outlineDecorations(state, focus),
     dispatchTransaction(tr) {
       let state = view.state.apply(tr)
@@ -354,21 +364,15 @@ export function createEditor(
   function snapshot(): Snapshot {
     return { ...position(), doc: view.state.doc }
   }
-  let counted = view.state.doc
-  let totals = stats(counted)
   function info() {
     const { doc, selection } = view.state
-    if (doc !== counted) {
-      counted = doc
-      totals = stats(doc)
-    }
     const row = selection.empty ? current(view.state) : null
     const active = row && row.node.attrs.id !== focus ? (view.nodeDOM(row.pos) as HTMLElement | null) : null
     const markNames = Object.keys(schema.marks).filter((name) =>
       doc.rangeHasMark(selection.from, selection.to, schema.marks[name])
     )
     return {
-      ...totals,
+      ...stats(doc),
       branchId: row?.node.lastChild?.type === item ? row.node.attrs.id : null,
       controls: active?.querySelector(':scope > .controls'),
       empty: isBlank(doc),
@@ -385,6 +389,7 @@ export function createEditor(
   }
   return {
     view,
+    resetLayout: () => layout.clear(container),
     scroller,
     zoom,
     snapshot,
@@ -397,6 +402,7 @@ export function createEditor(
     remove: () => run(remove(focus)),
     duplicate: () => run(duplicate(focus)),
     replace(data?: Snapshot) {
+      layout.clear(container)
       const state = makeState(data)
       wholeSelection = undefined
       view.updateState(state)
